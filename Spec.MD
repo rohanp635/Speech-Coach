@@ -92,12 +92,20 @@ A high school speech and debate student uploads a video of an Original Oratory s
   - duration
   - audio track
   - optional frame samples / keyframes
+- Derive lightweight vocal-delivery features from the audio when possible, including:
+  - pitch contour / pitch range
+  - loudness contour
+  - speech rate by segment
+  - pause spacing and pause length
+  - energy variation
 - Generate timestamped transcript if no transcript is supplied
 
 ### Analysis inputs
 The analysis step should combine:
+- full extracted audio file sent to the configured OpenAI GPT model for analysis
 - transcript with timestamps
 - pause/silence timing if available
+- lightweight audio-derived vocal features if available
 - basic video-derived observations if available
 - user-provided metadata:
   - event
@@ -114,6 +122,8 @@ The model must:
 - refer to lines by function if wording is uncertain
 - be constructive but competitively honest
 - prioritize the biggest improvement opportunities
+- use audio evidence to support delivery judgments about intonation, emphasis, pacing, pauses, and vocal variety
+- avoid claiming lab-grade acoustic precision or unsupported emotional-state detection
 
 ### Output schema
 Return JSON in this shape:
@@ -164,11 +174,13 @@ Media processing:
 Speech analysis pipeline:
 1. upload video
 2. extract audio
-3. create transcript with timestamps
-4. optionally detect pauses/silences
-5. send structured prompt + transcript + metadata to LLM
-6. validate JSON response
-7. render in UI
+3. send the full extracted audio file to the configured OpenAI GPT model as an analysis input
+4. create transcript with timestamps
+5. derive lightweight prosody / vocal-delivery features from audio
+6. optionally detect pauses/silences
+7. send structured prompt + transcript + metadata to LLM
+8. validate JSON response
+9. render in UI
 
 ## Prompting requirements
 Use a fixed system prompt that tells the model to:
@@ -176,8 +188,11 @@ Use a fixed system prompt that tells the model to:
 - score each category out of 10
 - justify scores with evidence
 - use timestamps
+- consider the full audio file as a primary source for vocal-delivery observations
+- use transcript timestamps plus audio-derived features for vocal-delivery judgments when available
 - avoid fabricated quotes
 - note uncertainty when transcript/audio is unclear
+- avoid overstating precision for intonation or emotion inference
 
 Use a separate user prompt containing:
 - event
@@ -186,6 +201,7 @@ Use a separate user prompt containing:
 - rubric
 - transcript
 - pause markers
+- lightweight audio feature summaries
 - optional video observations
 
 ## Quality bar
@@ -216,6 +232,8 @@ The app is complete when:
 5. The feedback clearly distinguishes strong moments, weak moments, and top fixes.
 6. The app does not fabricate exact quotes when transcript confidence is low.
 7. The results feel similar in specificity and usefulness to a real speech coach or judge.
+8. Vocal-delivery feedback uses audio-derived evidence when available without overstating precision.
+9. The analysis pipeline sends the full extracted audio file to the configured OpenAI GPT model as part of the evaluation input.
 
 ## Build order
 1. Scaffold Next.js app
