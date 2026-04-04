@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { AnalysisResults } from "@/components/analysis-results";
@@ -6,14 +6,35 @@ import { createMockAnalysis } from "@/lib/analysis/mock";
 
 describe("AnalysisResults", () => {
   it("renders the key feedback sections from the analysis payload", () => {
+    const analysis = createMockAnalysis({
+      event: "Original Oratory",
+      speechSection: "intro",
+      speakerGoal: "sound more intentional",
+      originalFileName: "speech.mp4",
+    });
+
+    analysis.transcript_segments = [
+      {
+        id: "segment-2",
+        startSeconds: 12,
+        endSeconds: 16,
+        text: "Second segment comes later.",
+      },
+      {
+        id: "segment-1",
+        startSeconds: 4,
+        endSeconds: 8,
+        text: "First segment appears earlier.",
+      },
+    ];
+    analysis.category_scores.clarity.specific_moments[0] = {
+      ...analysis.category_scores.clarity.specific_moments[0]!,
+      aligned_transcript_segments: [analysis.transcript_segments[0]!, analysis.transcript_segments[1]!],
+    };
+
     render(
       createElement(AnalysisResults, {
-        analysis: createMockAnalysis({
-          event: "Original Oratory",
-          speechSection: "intro",
-          speakerGoal: "sound more intentional",
-          originalFileName: "speech.mp4",
-        }),
+        analysis,
       }),
     );
 
@@ -27,5 +48,22 @@ describe("AnalysisResults", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Ballot Comment/i)).toBeInTheDocument();
+
+    const transcriptSection = screen.getByRole("heading", {
+      name: "Transcript",
+    }).closest("section");
+    expect(transcriptSection).toBeInTheDocument();
+
+    const transcriptItems = within(transcriptSection as HTMLElement).getAllByRole("listitem");
+    expect(transcriptItems).toHaveLength(2);
+    expect(transcriptItems[0]).toHaveTextContent("0:04-0:08");
+    expect(transcriptItems[0]).toHaveTextContent("First segment appears earlier.");
+    expect(transcriptItems[1]).toHaveTextContent("0:12-0:16");
+    expect(transcriptItems[1]).toHaveTextContent("Second segment comes later.");
+
+    const clarityMoment = screen.getByText("The opening thought lands with clean articulation and stable support.").closest("div");
+    expect(clarityMoment).toHaveTextContent("Transcript Excerpt");
+    expect(clarityMoment).toHaveTextContent("First segment appears earlier.");
+    expect(clarityMoment).toHaveTextContent("Second segment comes later.");
   });
 });

@@ -14,7 +14,13 @@ type AnalysisResultsProps = {
   analysis: AnalysisResult;
 };
 
+type TimestampedMoment = AnalysisResult["strongest_moments"][number];
+
 export function AnalysisResults({ analysis }: AnalysisResultsProps) {
+  const transcriptSegments = [...(analysis.transcript_segments ?? [])].sort(
+    (left, right) => left.startSeconds - right.startSeconds,
+  );
+
   return (
     <section className="space-y-8 rounded-[2rem] border border-emerald-200/10 bg-[#111716] p-6 text-stone-100 shadow-2xl shadow-black/20 sm:p-8">
       <div className="space-y-3">
@@ -59,15 +65,10 @@ export function AnalysisResults({ analysis }: AnalysisResultsProps) {
                   Specific Moments
                 </p>
                 {category.specific_moments.map((moment) => (
-                  <div
-                    className="rounded-2xl border border-white/8 bg-black/20 px-4 py-3"
+                  <TimestampedMomentCard
                     key={`${categoryKey}-${moment.timestamp}-${moment.comment}`}
-                  >
-                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-200">
-                      {moment.timestamp}
-                    </p>
-                    <p className="mt-1 text-sm text-stone-300">{moment.comment}</p>
-                  </div>
+                    moment={moment}
+                  />
                 ))}
               </div>
 
@@ -91,15 +92,10 @@ export function AnalysisResults({ analysis }: AnalysisResultsProps) {
           <h3 className="text-xl font-semibold text-stone-50">Strongest Moments</h3>
           <div className="mt-4 space-y-3">
             {analysis.strongest_moments.map((moment) => (
-              <div
-                className="rounded-2xl border border-white/8 bg-black/20 px-4 py-3"
+              <TimestampedMomentCard
                 key={`${moment.timestamp}-${moment.comment}`}
-              >
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-200">
-                  {moment.timestamp}
-                </p>
-                <p className="mt-1 text-sm text-stone-300">{moment.comment}</p>
-              </div>
+                moment={moment}
+              />
             ))}
           </div>
         </section>
@@ -113,6 +109,33 @@ export function AnalysisResults({ analysis }: AnalysisResultsProps) {
           </ul>
         </section>
       </div>
+
+      {transcriptSegments.length > 0 ? (
+        <section className="rounded-3xl border border-white/10 bg-white/[0.03] p-5">
+          <h3 className="text-xl font-semibold text-stone-50">Transcript</h3>
+          <p className="mt-2 text-sm leading-6 text-stone-400">
+            Timestamped segments shown in transcript order.
+          </p>
+          <ol className="mt-4 space-y-3">
+            {transcriptSegments.map((segment) => (
+              <li
+                className="rounded-2xl border border-white/8 bg-black/20 px-4 py-3"
+                key={segment.id}
+              >
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-200">
+                  {formatTranscriptSegmentTimestamp(
+                    segment.startSeconds,
+                    segment.endSeconds,
+                  )}
+                </p>
+                <p className="mt-1 text-sm leading-6 text-stone-300">
+                  {segment.text}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
 
       <section className="rounded-3xl border border-white/10 bg-white/[0.03] p-5">
         <h3 className="text-xl font-semibold text-stone-50">Coach View</h3>
@@ -144,6 +167,54 @@ export function AnalysisResults({ analysis }: AnalysisResultsProps) {
       </details>
     </section>
   );
+}
+
+function TimestampedMomentCard({ moment }: { moment: TimestampedMoment }) {
+  return (
+    <div className="rounded-2xl border border-white/8 bg-black/20 px-4 py-3">
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-200">
+        {moment.timestamp}
+      </p>
+      <p className="mt-1 text-sm text-stone-300">{moment.comment}</p>
+      {moment.aligned_transcript_segments?.length ? (
+        <div className="mt-3 space-y-2 border-t border-white/8 pt-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-stone-400">
+            Transcript Excerpt
+          </p>
+          <div className="space-y-2">
+            {moment.aligned_transcript_segments.map((segment) => (
+              <div
+                className="rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2"
+                key={segment.id}
+              >
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-amber-100">
+                  {formatTranscriptSegmentTimestamp(
+                    segment.startSeconds,
+                    segment.endSeconds,
+                  )}
+                </p>
+                <p className="mt-1 text-sm leading-6 text-stone-300">
+                  {segment.text}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function formatTranscriptSegmentTimestamp(startSeconds: number, endSeconds: number) {
+  return `${formatTranscriptTimestamp(startSeconds)}-${formatTranscriptTimestamp(endSeconds)}`;
+}
+
+function formatTranscriptTimestamp(totalSeconds: number) {
+  const roundedSeconds = Math.max(0, Math.round(totalSeconds));
+  const minutes = Math.floor(roundedSeconds / 60);
+  const seconds = roundedSeconds % 60;
+
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
 function CoachList({ items, title }: { items: string[]; title: string }) {
