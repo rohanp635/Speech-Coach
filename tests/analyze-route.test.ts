@@ -56,18 +56,19 @@ describe("POST /api/analyze", () => {
 
     createdUploadIds.push(uploadPayload.uploadId);
 
-    const analyzeResponse = await analyzeUpload(
-      new Request("http://localhost/api/analyze", {
-        method: "POST",
-        body: JSON.stringify({
-          uploadId: uploadPayload.uploadId,
-          event: "Original Oratory",
-          speechSection: "full speech",
-          speakerGoal: "Become more dynamic without sounding fake.",
-        }),
-        headers: {
-          "content-type": "application/json",
-        },
+      const analyzeResponse = await analyzeUpload(
+        new Request("http://localhost/api/analyze", {
+          method: "POST",
+          body: JSON.stringify({
+            uploadId: uploadPayload.uploadId,
+            event: "Original Oratory",
+            speechSection: "full speech",
+            speakerGoal: "Become more dynamic without sounding fake.",
+            transcript: "User supplied transcript that should not relabel mock evidence.",
+          }),
+          headers: {
+            "content-type": "application/json",
+          },
       }),
     );
 
@@ -75,10 +76,11 @@ describe("POST /api/analyze", () => {
 
     const payload = await analyzeResponse.json();
 
-    expect(() => analysisResultSchema.parse(payload.analysis)).not.toThrow();
-    expect(payload.analysis.transcript_segments).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
+      expect(() => analysisResultSchema.parse(payload.analysis)).not.toThrow();
+      expect(payload.meta?.transcriptSource).toBe("mock");
+      expect(payload.analysis.transcript_segments).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
           id: expect.any(String),
           startSeconds: expect.any(Number),
           endSeconds: expect.any(Number),
@@ -98,7 +100,7 @@ describe("POST /api/analyze", () => {
     );
   });
 
-  it("returns top-level transcript evidence in live json-fallback mode without inventing aligned evidence", async () => {
+  it("returns untimed transcript text in live json-fallback mode without inventing aligned evidence", async () => {
     const previousMode = process.env.ANALYSIS_MODE;
     const tempDir = await mkdtemp(path.join(os.tmpdir(), "speech-coach-live-"));
 
@@ -299,14 +301,10 @@ describe("POST /api/analyze", () => {
       const payload = await analyzeResponse.json();
 
       expect(() => analysisResultSchema.parse(payload.analysis)).not.toThrow();
-      expect(payload.analysis.transcript_segments).toEqual([
-        expect.objectContaining({
-          id: "seg-1",
-          startSeconds: 0,
-          endSeconds: 90,
-          text: "Opening setup line. The personal turn feels honest.",
-        }),
-      ]);
+      expect(payload.analysis.transcript_segments).toBeUndefined();
+      expect(payload.analysis.transcript_text).toBe(
+        "Opening setup line. The personal turn feels honest.",
+      );
       expect(
         payload.analysis.category_scores.clarity.specific_moments[0]
           ?.aligned_transcript_segments,

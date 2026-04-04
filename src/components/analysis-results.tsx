@@ -20,6 +20,7 @@ export function AnalysisResults({ analysis }: AnalysisResultsProps) {
   const transcriptSegments = [...(analysis.transcript_segments ?? [])].sort(
     (left, right) => left.startSeconds - right.startSeconds,
   );
+  const transcriptText = analysis.transcript_text?.trim();
 
   return (
     <section className="space-y-8 rounded-[2rem] border border-emerald-200/10 bg-[#111716] p-6 text-stone-100 shadow-2xl shadow-black/20 sm:p-8">
@@ -134,6 +135,19 @@ export function AnalysisResults({ analysis }: AnalysisResultsProps) {
               </li>
             ))}
           </ol>
+        </section>
+      ) : transcriptText ? (
+        <section className="rounded-3xl border border-white/10 bg-white/[0.03] p-5">
+          <h3 className="text-xl font-semibold text-stone-50">Transcript</h3>
+          <p className="mt-2 text-sm leading-6 text-stone-400">
+            Timing was unavailable for this transcript response, so the full
+            transcript is shown without timestamps.
+          </p>
+          <div className="mt-4 rounded-2xl border border-white/8 bg-black/20 px-4 py-3">
+            <p className="whitespace-pre-wrap text-sm leading-6 text-stone-300">
+              {transcriptText}
+            </p>
+          </div>
         </section>
       ) : null}
 

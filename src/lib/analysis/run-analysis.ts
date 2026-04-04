@@ -8,7 +8,7 @@ import {
   buildAudioReviewUserContent,
   buildStructuredAnalysisUserPrompt,
 } from "@/lib/analysis/prompt";
-import { analysisResultSchema, type AnalysisResult } from "@/lib/analysis/schema";
+import type { AnalysisResult } from "@/lib/analysis/schema";
 import { sanitizeAnalysisTimestamps } from "@/lib/analysis/timestamps";
 import { analyzeAudioFeatures, summarizeAudioFeatures } from "@/lib/media/audio-features";
 import { extractAudioAssets } from "@/lib/media/ffmpeg";
@@ -71,7 +71,7 @@ export async function runAnalysisForUpload(
 
     return {
       mode: "mock" as const,
-      transcriptSource: overrides.transcript?.trim() ? "user" : "mock",
+      transcriptSource: "mock" as const,
       analysis: sanitizeAnalysisTimestamps(
         {
           ...mockAnalysis,
@@ -277,7 +277,10 @@ function buildLiveAnalysisResult(input: {
   displayTranscriptText: string;
   durationSeconds: number;
 }) {
-  const parsedAnalysis = input.parsed as Omit<AnalysisResult, "transcript_segments">;
+  const parsedAnalysis = input.parsed as Omit<
+    AnalysisResult,
+    "transcript_segments" | "transcript_text"
+  >;
   const analysisWithCanonicalTranscript = {
     ...parsedAnalysis,
     transcript_segments: input.canonicalTranscriptSegments,
@@ -291,39 +294,16 @@ function buildLiveAnalysisResult(input: {
     return sanitizedAnalysis;
   }
 
-  const displayTranscriptSegments = buildDisplayTranscriptSegments(
-    input.displayTranscriptText,
-    input.durationSeconds,
-  );
+  const displayTranscriptText = input.displayTranscriptText.trim();
 
-  if (!displayTranscriptSegments) {
+  if (!displayTranscriptText) {
     return sanitizedAnalysis;
   }
 
   return {
     ...sanitizedAnalysis,
-    transcript_segments: displayTranscriptSegments,
+    transcript_text: displayTranscriptText,
   };
-}
-
-function buildDisplayTranscriptSegments(
-  transcriptText: string,
-  durationSeconds: number,
-) {
-  const trimmedText = transcriptText.trim();
-
-  if (!trimmedText) {
-    return undefined;
-  }
-
-  return [
-    {
-      id: "seg-1",
-      startSeconds: 0,
-      endSeconds: Math.max(0, durationSeconds),
-      text: trimmedText,
-    },
-  ];
 }
 
 function extractChatText(content: unknown) {

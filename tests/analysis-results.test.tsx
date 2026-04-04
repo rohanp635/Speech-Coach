@@ -72,4 +72,40 @@ describe("AnalysisResults", () => {
     expect(excerptTexts[0]).toHaveTextContent("First segment appears earlier.");
     expect(excerptTexts[1]).toHaveTextContent("Second segment comes later.");
   });
+
+  it("renders untimed transcript text honestly when timestamped segments are unavailable", () => {
+    const analysis = createMockAnalysis({
+      event: "Original Oratory",
+      speechSection: "intro",
+      speakerGoal: "sound more intentional",
+      originalFileName: "speech.mp4",
+    });
+
+    analysis.transcript_segments = undefined;
+    analysis.transcript_text = "Opening setup line.\n\nThe personal turn feels honest.";
+
+    render(
+      createElement(AnalysisResults, {
+        analysis,
+      }),
+    );
+
+    expect(
+      screen.getByText(
+        /Timing was unavailable for this transcript response, so the full transcript is shown without timestamps\./i,
+      ),
+    ).toBeInTheDocument();
+    const transcriptSection = screen.getByRole("heading", {
+      name: "Transcript",
+    }).closest("section");
+
+    expect(
+      within(transcriptSection as HTMLElement).getByText(/Opening setup line\./i),
+    ).toBeInTheDocument();
+    expect(
+      within(transcriptSection as HTMLElement).getByText(
+        /The personal turn feels honest\./i,
+      ),
+    ).toBeInTheDocument();
+  });
 });

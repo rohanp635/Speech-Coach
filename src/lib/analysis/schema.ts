@@ -17,6 +17,7 @@ const categoryScoreSchema = z.object({
 export const analysisResultSchema = z.object({
   judge_overview: z.string().min(1),
   transcript_segments: z.array(transcriptSegmentSchema).optional(),
+  transcript_text: z.string().min(1).optional(),
   category_scores: z.object({
     clarity: categoryScoreSchema,
     volume: categoryScoreSchema,
