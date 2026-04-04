@@ -4,6 +4,20 @@ import { analysisResultSchema } from "@/lib/analysis/schema";
 const validAnalysis = {
   judge_overview:
     "Strong audience connection with clear intent, but the delivery loses shape in the middle third.",
+  transcript_segments: [
+    {
+      id: "seg-1",
+      startSeconds: 0,
+      endSeconds: 4,
+      text: "Opening setup line.",
+    },
+    {
+      id: "seg-2",
+      startSeconds: 5,
+      endSeconds: 10,
+      text: "Second beat.",
+    },
+  ],
   category_scores: {
     clarity: {
       score: 8,
@@ -12,6 +26,14 @@ const validAnalysis = {
         {
           timestamp: "0:12-0:18",
           comment: "Clean articulation during the opening image.",
+          aligned_transcript_segments: [
+            {
+              id: "seg-1",
+              startSeconds: 0,
+              endSeconds: 4,
+              text: "Opening setup line.",
+            },
+          ],
         },
       ],
       how_to_improve: ["Slow down slightly during transitions."],

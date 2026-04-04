@@ -6,6 +6,3 @@ export const transcriptSegmentSchema = z.object({
   endSeconds: z.number().min(0),
   text: z.string().min(1),
 });
-
-export const alignedTranscriptSegmentSchema = transcriptSegmentSchema;
-
