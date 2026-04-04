@@ -16,4 +16,13 @@ describe("normalizeTranscriptSegments", () => {
       },
     ]);
   });
+
+  it("drops whitespace-only transcription segments", () => {
+    expect(
+      normalizeTranscriptSegments([
+        { start: 1, end: 2, text: "   " },
+        { start: 3, end: 4, text: "\n\t  " },
+      ]),
+    ).toEqual([]);
+  });
 });
