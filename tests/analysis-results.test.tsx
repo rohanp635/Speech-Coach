@@ -62,8 +62,14 @@ describe("AnalysisResults", () => {
     expect(transcriptItems[1]).toHaveTextContent("Second segment comes later.");
 
     const clarityMoment = screen.getByText("The opening thought lands with clean articulation and stable support.").closest("div");
-    expect(clarityMoment).toHaveTextContent("Transcript Excerpt");
-    expect(clarityMoment).toHaveTextContent("First segment appears earlier.");
-    expect(clarityMoment).toHaveTextContent("Second segment comes later.");
+    const excerptBlock = within(clarityMoment as HTMLElement).getByText(
+      "Transcript Excerpt",
+    ).closest("div");
+    const excerptTexts = within(excerptBlock as HTMLElement).getAllByText(
+      /segment appears earlier\.|segment comes later\./,
+    );
+
+    expect(excerptTexts[0]).toHaveTextContent("First segment appears earlier.");
+    expect(excerptTexts[1]).toHaveTextContent("Second segment comes later.");
   });
 });
