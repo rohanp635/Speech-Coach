@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { zodResponseFormat } from "openai/helpers/zod";
+import { z } from "zod";
 import { createMockAnalysis } from "@/lib/analysis/mock";
 import {
   analysisSystemPrompt,
@@ -7,7 +8,7 @@ import {
   buildAudioReviewUserContent,
   buildStructuredAnalysisUserPrompt,
 } from "@/lib/analysis/prompt";
-import { analysisResultSchema } from "@/lib/analysis/schema";
+import { analysisResultSchema, type AnalysisResult } from "@/lib/analysis/schema";
 import { sanitizeAnalysisTimestamps } from "@/lib/analysis/timestamps";
 import { analyzeAudioFeatures, summarizeAudioFeatures } from "@/lib/media/audio-features";
 import { extractAudioAssets } from "@/lib/media/ffmpeg";
@@ -15,6 +16,40 @@ import { getOpenAIClient } from "@/lib/openai/client";
 import { transcribeAudioFile } from "@/lib/openai/transcription";
 import { chooseTranscriptInput } from "@/lib/transcript/input";
 import type { UploadRecord } from "@/lib/server/upload-store";
+
+const analysisModelMomentSchema = z.object({
+  timestamp: z.string().min(1),
+  comment: z.string().min(1),
+});
+
+const analysisModelCategoryScoreSchema = z.object({
+  score: z.number().min(0).max(10),
+  why_this_score: z.string().min(1),
+  specific_moments: z.array(analysisModelMomentSchema),
+  how_to_improve: z.array(z.string().min(1)),
+});
+
+const analysisModelResultSchema = z.object({
+  judge_overview: z.string().min(1),
+  category_scores: z.object({
+    clarity: analysisModelCategoryScoreSchema,
+    volume: analysisModelCategoryScoreSchema,
+    pacing: analysisModelCategoryScoreSchema,
+    tone: analysisModelCategoryScoreSchema,
+    pauses: analysisModelCategoryScoreSchema,
+    posture_and_eye_contact: analysisModelCategoryScoreSchema,
+    facial_expressions: analysisModelCategoryScoreSchema,
+  }),
+  strongest_moments: z.array(analysisModelMomentSchema),
+  highest_return_fixes: z.array(z.string().min(1)).min(1),
+  coach_view: z.object({
+    natural_strengths: z.array(z.string().min(1)),
+    default_habits: z.array(z.string().min(1)),
+    main_limiters: z.array(z.string().min(1)),
+    drills: z.array(z.string().min(1)),
+  }),
+  ballot_comment: z.string().min(1),
+});
 
 export async function runAnalysisForUpload(
   upload: UploadRecord,
@@ -114,7 +149,7 @@ export async function runAnalysisForUpload(
     },
     ],
     response_format: zodResponseFormat(
-      analysisResultSchema,
+      analysisModelResultSchema,
       "speech_delivery_feedback",
     ),
   });
@@ -128,13 +163,12 @@ export async function runAnalysisForUpload(
   return {
     mode: "live" as const,
     transcriptSource: selectedTranscript.source,
-    analysis: sanitizeAnalysisTimestamps(
-      {
-        ...parsed,
-        transcript_segments: canonicalTranscriptSegments,
-      },
-      audioFeatures.durationSeconds,
-    ),
+    analysis: buildLiveAnalysisResult({
+      parsed,
+      canonicalTranscriptSegments,
+      displayTranscriptText: automaticTranscript.text.trim() || selectedTranscript.text.trim(),
+      durationSeconds: audioFeatures.durationSeconds,
+    }),
   };
 }
 
@@ -233,6 +267,61 @@ function buildMockTranscriptSegments() {
       startSeconds: 83,
       endSeconds: 90,
       text: "The reaction reinforces the emotional shift.",
+    },
+  ];
+}
+
+function buildLiveAnalysisResult(input: {
+  parsed: unknown;
+  canonicalTranscriptSegments?: AnalysisResult["transcript_segments"];
+  displayTranscriptText: string;
+  durationSeconds: number;
+}) {
+  const parsedAnalysis = input.parsed as Omit<AnalysisResult, "transcript_segments">;
+  const analysisWithCanonicalTranscript = {
+    ...parsedAnalysis,
+    transcript_segments: input.canonicalTranscriptSegments,
+  };
+  const sanitizedAnalysis = sanitizeAnalysisTimestamps(
+    analysisWithCanonicalTranscript as AnalysisResult,
+    input.durationSeconds,
+  );
+
+  if (input.canonicalTranscriptSegments?.length) {
+    return sanitizedAnalysis;
+  }
+
+  const displayTranscriptSegments = buildDisplayTranscriptSegments(
+    input.displayTranscriptText,
+    input.durationSeconds,
+  );
+
+  if (!displayTranscriptSegments) {
+    return sanitizedAnalysis;
+  }
+
+  return {
+    ...sanitizedAnalysis,
+    transcript_segments: displayTranscriptSegments,
+  };
+}
+
+function buildDisplayTranscriptSegments(
+  transcriptText: string,
+  durationSeconds: number,
+) {
+  const trimmedText = transcriptText.trim();
+
+  if (!trimmedText) {
+    return undefined;
+  }
+
+  return [
+    {
+      id: "seg-1",
+      startSeconds: 0,
+      endSeconds: Math.max(0, durationSeconds),
+      text: trimmedText,
     },
   ];
 }
