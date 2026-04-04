@@ -79,11 +79,21 @@ function parseSingleTimestamp(value: string) {
 
   if (parts.length === 2) {
     const [minutes, seconds] = parts;
+
+    if (seconds >= 60) {
+      return null;
+    }
+
     return minutes * 60 + seconds;
   }
 
   if (parts.length === 3) {
     const [hours, minutes, seconds] = parts;
+
+    if (minutes >= 60 || seconds >= 60) {
+      return null;
+    }
+
     return hours * 3600 + minutes * 60 + seconds;
   }
 

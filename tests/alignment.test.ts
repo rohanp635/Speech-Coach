@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { alignTimestampToTranscriptSegments } from "@/lib/analysis/alignment";
+import {
+  alignTimestampToTranscriptSegments,
+  parseTimestampString,
+} from "@/lib/analysis/alignment";
 
 describe("alignTimestampToTranscriptSegments", () => {
   it("returns overlapping transcript segments for a valid timestamp range", () => {
@@ -25,5 +28,11 @@ describe("alignTimestampToTranscriptSegments", () => {
     ]);
 
     expect(result).toEqual([]);
+  });
+
+  it("rejects impossible clock values", () => {
+    expect(parseTimestampString("1:70")).toBeNull();
+    expect(parseTimestampString("1:61:00")).toBeNull();
+    expect(parseTimestampString("1:10:60")).toBeNull();
   });
 });
