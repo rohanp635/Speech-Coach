@@ -9,12 +9,23 @@ describe("sanitizeAnalysisTimestamps", () => {
     });
 
     analysis.category_scores.clarity.specific_moments[0]!.timestamp = "14:10-14:22";
+    analysis.category_scores.clarity.specific_moments[0]!.aligned_transcript_segments = [
+      {
+        id: "seg-ghost",
+        startSeconds: 14 * 60 + 10,
+        endSeconds: 14 * 60 + 22,
+        text: "Misleading excerpt.",
+      },
+    ];
 
     const sanitized = sanitizeAnalysisTimestamps(analysis, 13 * 60 + 5);
 
     expect(sanitized.category_scores.clarity.specific_moments[0]!.timestamp).toBe(
       "Timestamp uncertain",
     );
+    expect(
+      sanitized.category_scores.clarity.specific_moments[0]!.aligned_transcript_segments,
+    ).toBeUndefined();
   });
 
   it("replaces strongest-moment timestamps that exceed the clip duration", () => {
