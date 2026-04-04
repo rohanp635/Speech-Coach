@@ -1,6 +1,7 @@
 import { createReadStream } from "node:fs";
 import type OpenAI from "openai";
 import type { TranscriptionSegment } from "openai/resources/audio/transcriptions";
+import { normalizeTranscriptSegments } from "@/lib/transcript/segments";
 
 export async function transcribeAudioFile(
   client: Pick<OpenAI, "audio">,
@@ -18,6 +19,9 @@ export async function transcribeAudioFile(
     return {
       text: verboseTranscript.text,
       segments: verboseTranscript.segments as TranscriptionSegment[] | undefined,
+      transcriptSegments: normalizeTranscriptSegments(
+        verboseTranscript.segments ?? [],
+      ),
       responseFormat: "verbose_json" as const,
     };
   } catch (error) {
@@ -34,6 +38,7 @@ export async function transcribeAudioFile(
     return {
       text: jsonTranscript.text,
       segments: undefined,
+      transcriptSegments: undefined,
       responseFormat: "json" as const,
     };
   }

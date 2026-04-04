@@ -49,6 +49,7 @@ describe("transcribeAudioFile", () => {
       expect(result).toEqual({
         text: "Recovered transcript text.",
         segments: undefined,
+        transcriptSegments: undefined,
         responseFormat: "json",
       });
     } finally {
