@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { transcriptSegmentSchema } from "@/lib/analysis/transcript-schema";
 
 const timestampedCommentSchema = z.object({
   timestamp: z.string().min(1),
   comment: z.string().min(1),
+  aligned_transcript_segments: z.array(transcriptSegmentSchema).optional(),
 });
 
 const categoryScoreSchema = z.object({
@@ -14,6 +16,7 @@ const categoryScoreSchema = z.object({
 
 export const analysisResultSchema = z.object({
   judge_overview: z.string().min(1),
+  transcript_segments: z.array(transcriptSegmentSchema).optional(),
   category_scores: z.object({
     clarity: categoryScoreSchema,
     volume: categoryScoreSchema,
