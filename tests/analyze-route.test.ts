@@ -55,6 +55,26 @@ describe("POST /api/analyze", () => {
     const payload = await analyzeResponse.json();
 
     expect(() => analysisResultSchema.parse(payload.analysis)).not.toThrow();
+    expect(payload.analysis.transcript_segments).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: expect.any(String),
+          startSeconds: expect.any(Number),
+          endSeconds: expect.any(Number),
+          text: expect.any(String),
+        }),
+      ]),
+    );
+    expect(
+      payload.analysis.category_scores.clarity.specific_moments[0]
+        ?.aligned_transcript_segments,
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: expect.any(String),
+        }),
+      ]),
+    );
   });
 
   it("deletes the temporary upload after analysis completes", async () => {

@@ -27,15 +27,23 @@ export async function runAnalysisForUpload(
   },
 ) {
   if (!shouldUseLiveAnalysis()) {
+    const mockAnalysis = createMockAnalysis({
+      event: overrides.event ?? upload.metadata.event,
+      speechSection: overrides.speechSection ?? upload.metadata.speechSection,
+      speakerGoal: overrides.speakerGoal ?? upload.metadata.speakerGoal,
+      originalFileName: upload.fileName,
+    });
+
     return {
       mode: "mock" as const,
       transcriptSource: overrides.transcript?.trim() ? "user" : "mock",
-      analysis: createMockAnalysis({
-        event: overrides.event ?? upload.metadata.event,
-        speechSection: overrides.speechSection ?? upload.metadata.speechSection,
-        speakerGoal: overrides.speakerGoal ?? upload.metadata.speakerGoal,
-        originalFileName: upload.fileName,
-      }),
+      analysis: sanitizeAnalysisTimestamps(
+        {
+          ...mockAnalysis,
+          transcript_segments: buildMockTranscriptSegments(),
+        },
+        Number.POSITIVE_INFINITY,
+      ),
     };
   }
 
@@ -54,27 +62,22 @@ export async function runAnalysisForUpload(
     audioAssets.mp3Path,
     process.env.OPENAI_TRANSCRIPTION_MODEL ?? "gpt-4o-mini-transcribe",
   );
+  const canonicalTranscriptSegments = automaticTranscript.transcriptSegments;
+  const automaticTranscriptInput = {
+    text: automaticTranscript.text,
+    segments: automaticTranscript.segments?.map((segment) => ({
+      start: segment.start,
+      end: segment.end,
+      text: segment.text,
+    })),
+  };
   const automaticTranscriptText = chooseTranscriptInput({
     userTranscript: "",
-    automaticTranscript: {
-      text: automaticTranscript.text,
-      segments: automaticTranscript.segments?.map((segment) => ({
-        start: segment.start,
-        end: segment.end,
-        text: segment.text,
-      })),
-    },
+    automaticTranscript: automaticTranscriptInput,
   }).text;
   const selectedTranscript = chooseTranscriptInput({
     userTranscript: overrides.transcript ?? upload.metadata.transcript,
-    automaticTranscript: {
-      text: automaticTranscript.text,
-      segments: automaticTranscript.segments?.map((segment) => ({
-        start: segment.start,
-        end: segment.end,
-        text: segment.text,
-      })),
-    },
+    automaticTranscript: automaticTranscriptInput,
   });
   const audioFeatureSummary = summarizeAudioFeatures(audioFeatures);
 
@@ -125,7 +128,13 @@ export async function runAnalysisForUpload(
   return {
     mode: "live" as const,
     transcriptSource: selectedTranscript.source,
-    analysis: sanitizeAnalysisTimestamps(parsed, audioFeatures.durationSeconds),
+    analysis: sanitizeAnalysisTimestamps(
+      {
+        ...parsed,
+        transcript_segments: canonicalTranscriptSegments,
+      },
+      audioFeatures.durationSeconds,
+    ),
   };
 }
 
@@ -179,6 +188,53 @@ async function runAudioReview(input: {
   });
 
   return extractChatText(completion.choices[0]?.message.content).trim();
+}
+
+function buildMockTranscriptSegments() {
+  return [
+    {
+      id: "seg-1",
+      startSeconds: 0,
+      endSeconds: 4,
+      text: "Opening setup line.",
+    },
+    {
+      id: "seg-2",
+      startSeconds: 11,
+      endSeconds: 21,
+      text: "The opening thought lands with clean articulation.",
+    },
+    {
+      id: "seg-3",
+      startSeconds: 28,
+      endSeconds: 37,
+      text: "Direct focus supports credibility here.",
+    },
+    {
+      id: "seg-4",
+      startSeconds: 39,
+      endSeconds: 49,
+      text: "The release weakens before the point fully lands.",
+    },
+    {
+      id: "seg-5",
+      startSeconds: 54,
+      endSeconds: 62,
+      text: "The personal turn feels honest and specific.",
+    },
+    {
+      id: "seg-6",
+      startSeconds: 73,
+      endSeconds: 81,
+      text: "A brief pause before the payoff would increase clarity and weight.",
+    },
+    {
+      id: "seg-7",
+      startSeconds: 83,
+      endSeconds: 90,
+      text: "The reaction reinforces the emotional shift.",
+    },
+  ];
 }
 
 function extractChatText(content: unknown) {
