@@ -95,7 +95,7 @@ export async function runAnalysisForUpload(
   const automaticTranscript = await transcribeAudioFile(
     client,
     audioAssets.mp3Path,
-    process.env.OPENAI_TRANSCRIPTION_MODEL ?? "whisper-1",
+    resolvePreciseTranscriptionModel(process.env.OPENAI_TRANSCRIPTION_MODEL),
   );
   const canonicalTranscriptSegments = automaticTranscript.transcriptSegments;
   const automaticTranscriptInput = {
@@ -188,6 +188,20 @@ function shouldUseLiveAnalysis() {
   }
 
   return Boolean(getOpenAIClient());
+}
+
+function resolvePreciseTranscriptionModel(configuredModel: string | undefined) {
+  const normalizedModel = configuredModel?.trim();
+
+  if (!normalizedModel || normalizedModel === "whisper-1") {
+    return "whisper-1";
+  }
+
+  console.warn(
+    `OPENAI_TRANSCRIPTION_MODEL=${normalizedModel} does not support precise timestamp output. Using whisper-1 instead.`,
+  );
+
+  return "whisper-1";
 }
 
 async function runAudioReview(input: {
