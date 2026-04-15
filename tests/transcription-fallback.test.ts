@@ -7,6 +7,54 @@ import { describe, expect, it, vi } from "vitest";
 import { transcribeAudioFile } from "@/lib/openai/transcription";
 
 describe("transcribeAudioFile", () => {
+  it("requests word-level timestamps for whisper-1", async () => {
+    const tempDir = await mkdtemp(path.join(os.tmpdir(), "speech-coach-"));
+    const audioPath = path.join(tempDir, "sample-audio.mp3");
+    await writeFile(audioPath, Buffer.from([0, 1, 2, 3]));
+
+    try {
+      const create = vi.fn().mockResolvedValueOnce({
+        text: "Recovered transcript text.",
+        segments: [],
+        words: [
+          {
+            start: 82.1,
+            end: 82.5,
+            word: "overthinking",
+          },
+        ],
+      });
+
+      const result = await transcribeAudioFile(
+        {
+          audio: {
+            transcriptions: {
+              create,
+            },
+          },
+        },
+        audioPath,
+        "whisper-1",
+      );
+
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(create.mock.calls[0]?.[0]).toMatchObject({
+        model: "whisper-1",
+        response_format: "verbose_json",
+        timestamp_granularities: ["word", "segment"],
+      });
+      expect(result.words).toEqual([
+        {
+          start: 82.1,
+          end: 82.5,
+          word: "overthinking",
+        },
+      ]);
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
   it("returns canonical transcript segments for verbose_json responses", async () => {
     const tempDir = await mkdtemp(path.join(os.tmpdir(), "speech-coach-"));
     const audioPath = path.join(tempDir, "sample-audio.mp3");
@@ -61,6 +109,7 @@ describe("transcribeAudioFile", () => {
             text: "  Second beat.  ",
           },
         ],
+        words: undefined,
         transcriptSegments: [
           {
             id: "seg-1",
@@ -124,6 +173,7 @@ describe("transcribeAudioFile", () => {
       expect(result).toEqual({
         text: "Recovered transcript text.",
         segments: undefined,
+        words: undefined,
         transcriptSegments: undefined,
         responseFormat: "json",
       });

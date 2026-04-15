@@ -209,4 +209,88 @@ describe("sanitizeAnalysisTimestamps", () => {
       sanitized.category_scores.pacing.specific_moments[0]!.aligned_transcript_segments,
     ).toEqual([analysis.transcript_segments[0], analysis.transcript_segments[1]]);
   });
+
+  it("uses word timestamps to snap a comment about overthinking to the exact spoken moment", () => {
+    const analysis = createMockAnalysis({
+      originalFileName: "speech.mp4",
+    });
+
+    analysis.transcript_segments = [
+      {
+        id: "seg-think-before-act",
+        startSeconds: 70,
+        endSeconds: 75,
+        text: "We're always told to think before you act.",
+      },
+      {
+        id: "seg-overthinking",
+        startSeconds: 81,
+        endSeconds: 87,
+        text: "The problem arises when thinking becomes overthinking.",
+      },
+    ];
+    analysis.category_scores.tone.specific_moments[0]!.timestamp = "1:10";
+    analysis.category_scores.tone.specific_moments[0]!.comment =
+      "A serious tone helps the warning about overthinking land with more weight.";
+
+    const sanitized = sanitizeAnalysisTimestamps(analysis, 13 * 60 + 5, {
+      transcriptWords: [
+        { startSeconds: 82.1, endSeconds: 82.5, text: "overthinking" },
+      ],
+    });
+
+    expect(sanitized.category_scores.tone.specific_moments[0]!.timestamp).toBe(
+      "1:22-1:23",
+    );
+  });
+
+  it("drops pause comments that are not supported by a real nearby pause", () => {
+    const analysis = createMockAnalysis({
+      originalFileName: "speech.mp4",
+    });
+
+    analysis.category_scores.pauses.specific_moments = [
+      {
+        timestamp: "1:40",
+        comment: "A long pause before transitioning to a new idea hurts the momentum.",
+      },
+    ];
+
+    const sanitized = sanitizeAnalysisTimestamps(analysis, 13 * 60 + 5, {
+      pauseSpans: [
+        {
+          startSeconds: 45,
+          endSeconds: 45.4,
+          durationSeconds: 0.4,
+        },
+      ],
+    });
+
+    expect(sanitized.category_scores.pauses.specific_moments).toEqual([]);
+  });
+
+  it("drops generic neutral comments that do not identify a speech-specific point or whether it helps or hurts", () => {
+    const analysis = createMockAnalysis({
+      originalFileName: "speech.mp4",
+    });
+
+    analysis.transcript_segments = [
+      {
+        id: "seg-solution-preview",
+        startSeconds: 90,
+        endSeconds: 97,
+        text: "Then, we'll see how this compulsion results in complicity with discrimination.",
+      },
+    ];
+    analysis.category_scores.facial_expressions.specific_moments = [
+      {
+        timestamp: "1:30",
+        comment: "A neutral expression when delivering analytical points.",
+      },
+    ];
+
+    const sanitized = sanitizeAnalysisTimestamps(analysis, 13 * 60 + 5);
+
+    expect(sanitized.category_scores.facial_expressions.specific_moments).toEqual([]);
+  });
 });

@@ -95,7 +95,7 @@ export async function runAnalysisForUpload(
   const automaticTranscript = await transcribeAudioFile(
     client,
     audioAssets.mp3Path,
-    process.env.OPENAI_TRANSCRIPTION_MODEL ?? "gpt-4o-mini-transcribe",
+    process.env.OPENAI_TRANSCRIPTION_MODEL ?? "whisper-1",
   );
   const canonicalTranscriptSegments = automaticTranscript.transcriptSegments;
   const automaticTranscriptInput = {
@@ -168,6 +168,12 @@ export async function runAnalysisForUpload(
       canonicalTranscriptSegments,
       displayTranscriptText: automaticTranscript.text.trim() || selectedTranscript.text.trim(),
       durationSeconds: audioFeatures.durationSeconds,
+      transcriptWords: automaticTranscript.words?.map((word) => ({
+        startSeconds: word.start,
+        endSeconds: word.end,
+        text: word.word,
+      })),
+      pauseSpans: audioFeatures.pauseSpans,
     }),
   };
 }
@@ -276,6 +282,16 @@ function buildLiveAnalysisResult(input: {
   canonicalTranscriptSegments?: AnalysisResult["transcript_segments"];
   displayTranscriptText: string;
   durationSeconds: number;
+  transcriptWords?: Array<{
+    startSeconds: number;
+    endSeconds: number;
+    text: string;
+  }>;
+  pauseSpans?: Array<{
+    startSeconds: number;
+    endSeconds: number;
+    durationSeconds: number;
+  }>;
 }) {
   const parsedAnalysis = input.parsed as Omit<
     AnalysisResult,
@@ -288,6 +304,10 @@ function buildLiveAnalysisResult(input: {
   const sanitizedAnalysis = sanitizeAnalysisTimestamps(
     analysisWithCanonicalTranscript as AnalysisResult,
     input.durationSeconds,
+    {
+      transcriptWords: input.transcriptWords,
+      pauseSpans: input.pauseSpans,
+    },
   );
 
   if (input.canonicalTranscriptSegments?.length) {

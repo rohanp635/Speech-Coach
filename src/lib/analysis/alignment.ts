@@ -4,9 +4,22 @@ const uncertainTimestampLabel = "Timestamp uncertain";
 
 type TranscriptSegment = NonNullable<AnalysisResult["transcript_segments"]>[number];
 
+export type TranscriptWordTiming = {
+  startSeconds: number;
+  endSeconds: number;
+  text: string;
+};
+
 type TimestampRange = {
   startSeconds: number;
   endSeconds: number;
+};
+
+export type AlignedMomentEvidence = {
+  preciseRange: TimestampRange | null;
+  transcriptSegments: TranscriptSegment[];
+  specificityScore: number;
+  quotedPhraseMatched: boolean;
 };
 
 const stopWords = new Set([
@@ -96,41 +109,123 @@ export function alignMomentToTranscriptSegments(
   comment: string,
   transcriptSegments: TranscriptSegment[] = [],
 ) {
-  const quotedPhraseAlignedSegments = findQuotedPhraseAlignedSegments(
+  return alignMomentToEvidence({
+    timestamp,
     comment,
     transcriptSegments,
+  }).transcriptSegments;
+}
+
+export function alignMomentToEvidence(input: {
+  timestamp: string;
+  comment: string;
+  transcriptSegments?: TranscriptSegment[];
+  transcriptWords?: TranscriptWordTiming[];
+}) {
+  const quotedWordMatch = findQuotedPhraseAlignedWordRange(
+    input.comment,
+    input.transcriptWords ?? [],
+  );
+
+  if (quotedWordMatch) {
+    return {
+      preciseRange: quotedWordMatch.preciseRange,
+      transcriptSegments: findOverlappingTranscriptSegments(
+        quotedWordMatch.preciseRange,
+        input.transcriptSegments ?? [],
+      ),
+      specificityScore: quotedWordMatch.specificityScore,
+      quotedPhraseMatched: true,
+    } satisfies AlignedMomentEvidence;
+  }
+
+  const quotedPhraseAlignedSegments = findQuotedPhraseAlignedSegments(
+    input.comment,
+    input.transcriptSegments ?? [],
   );
 
   if (quotedPhraseAlignedSegments.length > 0) {
-    return quotedPhraseAlignedSegments;
+    return {
+      preciseRange: {
+        startSeconds: quotedPhraseAlignedSegments[0]!.startSeconds,
+        endSeconds:
+          quotedPhraseAlignedSegments[quotedPhraseAlignedSegments.length - 1]!
+            .endSeconds,
+      },
+      transcriptSegments: quotedPhraseAlignedSegments,
+      specificityScore: scoreTranscriptSegmentsAgainstComment(
+        input.comment,
+        quotedPhraseAlignedSegments,
+      ),
+      quotedPhraseMatched: true,
+    } satisfies AlignedMomentEvidence;
   }
 
   const timestampAlignedSegments = alignTimestampToTranscriptSegments(
-    timestamp,
-    transcriptSegments,
+    input.timestamp,
+    input.transcriptSegments ?? [],
+  );
+  const timestampRange = parseTimestampString(input.timestamp);
+  const wordAlignedRange = findBestWordAlignedRange(
+    input.comment,
+    input.transcriptWords ?? [],
   );
   const bestContentAlignedSegment = findBestContentAlignedSegment(
-    comment,
-    transcriptSegments,
+    input.comment,
+    input.transcriptSegments ?? [],
   );
-
-  if (!bestContentAlignedSegment) {
-    return timestampAlignedSegments;
-  }
 
   const timestampAlignmentScore = scoreTranscriptSegmentsAgainstComment(
-    comment,
+    input.comment,
     timestampAlignedSegments,
   );
-  const contentAlignmentScore = scoreTranscriptSegmentsAgainstComment(comment, [
+  const wordAlignmentScore = wordAlignedRange
+    ? scoreWordRangeAgainstComment(input.comment, wordAlignedRange)
+    : 0;
+
+  if (wordAlignedRange && wordAlignmentScore > timestampAlignmentScore) {
+    return {
+      preciseRange: wordAlignedRange.preciseRange,
+      transcriptSegments: findOverlappingTranscriptSegments(
+        wordAlignedRange.preciseRange,
+        input.transcriptSegments ?? [],
+      ),
+      specificityScore: wordAlignmentScore,
+      quotedPhraseMatched: false,
+    } satisfies AlignedMomentEvidence;
+  }
+
+  if (!bestContentAlignedSegment) {
+    return {
+      preciseRange: timestampRange,
+      transcriptSegments: timestampAlignedSegments,
+      specificityScore: timestampAlignmentScore,
+      quotedPhraseMatched: false,
+    } satisfies AlignedMomentEvidence;
+  }
+
+  const contentAlignmentScore = scoreTranscriptSegmentsAgainstComment(input.comment, [
     bestContentAlignedSegment,
   ]);
 
   if (contentAlignmentScore > timestampAlignmentScore) {
-    return [bestContentAlignedSegment];
+    return {
+      preciseRange: {
+        startSeconds: bestContentAlignedSegment.startSeconds,
+        endSeconds: bestContentAlignedSegment.endSeconds,
+      },
+      transcriptSegments: [bestContentAlignedSegment],
+      specificityScore: contentAlignmentScore,
+      quotedPhraseMatched: false,
+    } satisfies AlignedMomentEvidence;
   }
 
-  return timestampAlignedSegments;
+  return {
+    preciseRange: timestampRange,
+    transcriptSegments: timestampAlignedSegments,
+    specificityScore: timestampAlignmentScore,
+    quotedPhraseMatched: false,
+  } satisfies AlignedMomentEvidence;
 }
 
 function parseSingleTimestamp(value: string) {
@@ -232,6 +327,60 @@ function findQuotedPhraseAlignedSegments(
   return [];
 }
 
+function findQuotedPhraseAlignedWordRange(
+  comment: string,
+  transcriptWords: TranscriptWordTiming[],
+) {
+  const quotedPhrases = extractQuotedPhrases(comment);
+
+  if (quotedPhrases.length === 0 || transcriptWords.length === 0) {
+    return null;
+  }
+
+  const normalizedWords = transcriptWords.map((word) => normalizeAlignmentText(word.text));
+
+  for (const quotedPhrase of quotedPhrases) {
+    const normalizedPhraseWords = normalizeAlignmentText(quotedPhrase)
+      .split(" ")
+      .filter(Boolean);
+
+    if (normalizedPhraseWords.length === 0) {
+      continue;
+    }
+
+    for (let startIndex = 0; startIndex < normalizedWords.length; startIndex += 1) {
+      let matchedWords = 0;
+
+      for (
+        let offset = 0;
+        offset < normalizedPhraseWords.length && startIndex + offset < normalizedWords.length;
+        offset += 1
+      ) {
+        if (normalizedWords[startIndex + offset] !== normalizedPhraseWords[offset]) {
+          break;
+        }
+
+        matchedWords += 1;
+      }
+
+      if (matchedWords === normalizedPhraseWords.length) {
+        const startWord = transcriptWords[startIndex]!;
+        const endWord = transcriptWords[startIndex + matchedWords - 1]!;
+
+        return {
+          preciseRange: {
+            startSeconds: startWord.startSeconds,
+            endSeconds: endWord.endSeconds,
+          },
+          specificityScore: normalizedPhraseWords.length + 4,
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
 function scoreTranscriptSegmentsAgainstComment(
   comment: string,
   transcriptSegments: TranscriptSegment[],
@@ -253,6 +402,59 @@ function scoreTranscriptSegmentsAgainstComment(
   );
 }
 
+function findBestWordAlignedRange(
+  comment: string,
+  transcriptWords: TranscriptWordTiming[],
+) {
+  const commentTokens = tokenizeForAlignment(comment);
+
+  if (commentTokens.length === 0 || transcriptWords.length === 0) {
+    return null;
+  }
+
+  let bestRange: {
+    preciseRange: TimestampRange;
+    specificityScore: number;
+  } | null = null;
+
+  for (let startIndex = 0; startIndex < transcriptWords.length; startIndex += 1) {
+    for (
+      let endIndex = startIndex;
+      endIndex < Math.min(transcriptWords.length, startIndex + 8);
+      endIndex += 1
+    ) {
+      const windowWords = transcriptWords.slice(startIndex, endIndex + 1);
+      const windowTokens = tokenizeForAlignment(windowWords.map((word) => word.text).join(" "));
+      const specificityScore = scoreTokenOverlap(commentTokens, windowTokens);
+
+      if (specificityScore === 0) {
+        continue;
+      }
+
+      if (!bestRange || specificityScore > bestRange.specificityScore) {
+        bestRange = {
+          preciseRange: {
+            startSeconds: windowWords[0]!.startSeconds,
+            endSeconds: windowWords[windowWords.length - 1]!.endSeconds,
+          },
+          specificityScore,
+        };
+      }
+    }
+  }
+
+  return bestRange;
+}
+
+function scoreWordRangeAgainstComment(
+  comment: string,
+  wordRange: {
+    specificityScore: number;
+  },
+) {
+  return wordRange.specificityScore;
+}
+
 function scoreTokenOverlap(commentTokens: string[], segmentTokens: string[]) {
   if (commentTokens.length === 0 || segmentTokens.length === 0) {
     return 0;
@@ -271,6 +473,22 @@ function tokenizeForAlignment(text: string) {
     .split(" ")
     ?.map(normalizeAlignmentToken)
     .filter((token) => token.length >= 4 && !stopWords.has(token)) ?? [];
+}
+
+export function scoreCommentSpecificity(
+  comment: string,
+  transcriptSegments: TranscriptSegment[] = [],
+) {
+  const overlapScore = scoreTranscriptSegmentsAgainstComment(comment, transcriptSegments);
+  const commentTokens = tokenizeForAlignment(comment);
+  const hasEvaluativeSignal = containsEvaluativeSignal(commentTokens);
+  const hasDistinctiveAnchor = commentTokens.some((token) => token.length >= 8);
+
+  return {
+    overlapScore,
+    hasEvaluativeSignal,
+    hasDistinctiveAnchor,
+  };
 }
 
 function normalizeAlignmentText(text: string) {
@@ -301,4 +519,31 @@ function normalizeAlignmentToken(token: string) {
 
 function extractQuotedPhrases(text: string) {
   return [...text.matchAll(/["“”]([^"“”]+)["“”]/g)].map((match) => match[1] ?? "");
+}
+
+function containsEvaluativeSignal(tokens: string[]) {
+  return tokens.some((token) =>
+    [
+      "effective",
+      "engag",
+      "clear",
+      "strong",
+      "help",
+      "hurt",
+      "limit",
+      "weak",
+      "flat",
+      "drag",
+      "rushed",
+      "slow",
+      "improve",
+      "understate",
+      "work",
+      "land",
+      "distract",
+      "support",
+      "good",
+      "bad",
+    ].includes(token),
+  );
 }

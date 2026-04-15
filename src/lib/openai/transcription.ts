@@ -1,6 +1,9 @@
 import { createReadStream } from "node:fs";
 import type OpenAI from "openai";
-import type { TranscriptionSegment } from "openai/resources/audio/transcriptions";
+import type {
+  TranscriptionSegment,
+  TranscriptionWord,
+} from "openai/resources/audio/transcriptions";
 import { normalizeTranscriptSegments } from "@/lib/transcript/segments";
 
 export async function transcribeAudioFile(
@@ -9,16 +12,20 @@ export async function transcribeAudioFile(
   model: string,
 ) {
   try {
+    const timestampGranularities =
+      model === "whisper-1" ? (["word", "segment"] as const) : (["segment"] as const);
+
     const verboseTranscript = await client.audio.transcriptions.create({
       file: createReadStream(audioPath),
       model,
       response_format: "verbose_json",
-      timestamp_granularities: ["segment"],
+      timestamp_granularities: [...timestampGranularities],
     });
 
     return {
       text: verboseTranscript.text,
       segments: verboseTranscript.segments as TranscriptionSegment[] | undefined,
+      words: verboseTranscript.words as TranscriptionWord[] | undefined,
       transcriptSegments: normalizeTranscriptSegments(
         verboseTranscript.segments ?? [],
       ),
@@ -38,6 +45,7 @@ export async function transcribeAudioFile(
     return {
       text: jsonTranscript.text,
       segments: undefined,
+      words: undefined,
       transcriptSegments: undefined,
       responseFormat: "json" as const,
     };

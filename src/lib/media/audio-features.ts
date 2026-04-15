@@ -7,6 +7,12 @@ const hopSize = 1024;
 const pauseWindowSeconds = 0.05;
 const silenceThreshold = 0.015;
 
+export type PauseSpan = {
+  startSeconds: number;
+  endSeconds: number;
+  durationSeconds: number;
+};
+
 export type AudioFeatureSummary = {
   durationSeconds: number;
   averagePitchHz: number | null;
@@ -16,6 +22,7 @@ export type AudioFeatureSummary = {
   pauseCount: number;
   longestPauseSeconds: number;
   totalPauseSeconds: number;
+  pauseSpans: PauseSpan[];
 };
 
 export async function analyzeAudioFeatures(wavPath: string): Promise<AudioFeatureSummary> {
@@ -48,7 +55,7 @@ export async function analyzeAudioFeatures(wavPath: string): Promise<AudioFeatur
     }
   }
 
-  const { pauseCount, longestPauseSeconds, totalPauseSeconds } = detectPauses(
+  const { pauseCount, longestPauseSeconds, totalPauseSeconds, pauseSpans } = detectPauses(
     samples,
     audioData.sampleRate,
   );
@@ -68,6 +75,7 @@ export async function analyzeAudioFeatures(wavPath: string): Promise<AudioFeatur
     pauseCount,
     longestPauseSeconds,
     totalPauseSeconds,
+    pauseSpans,
   };
 }
 
@@ -81,21 +89,27 @@ export function summarizeAudioFeatures(features: AudioFeatureSummary) {
     pitchSummary,
     `Average loudness (RMS): ${features.averageRms.toFixed(4)} with variation ${features.rmsVariation.toFixed(4)}.`,
     `Detected ${features.pauseCount} pauses above ${Math.round(pauseWindowSeconds * 1000)} ms; longest pause ${features.longestPauseSeconds.toFixed(2)} seconds; total pause time ${features.totalPauseSeconds.toFixed(2)} seconds.`,
+    summarizePauseSpans(features.pauseSpans),
   ].join(" ");
 }
 
 function detectPauses(samples: Float32Array, sampleRate: number) {
   const windowSize = Math.max(1, Math.round(sampleRate * pauseWindowSeconds));
   let currentPauseWindows = 0;
+  let currentPauseStartSeconds: number | null = null;
   let pauseCount = 0;
   let longestPauseSeconds = 0;
   let totalPauseSeconds = 0;
+  const pauseSpans: PauseSpan[] = [];
 
   for (let start = 0; start < samples.length; start += windowSize) {
     const frame = samples.slice(start, Math.min(samples.length, start + windowSize));
     const rms = rootMeanSquare(frame);
 
     if (rms < silenceThreshold) {
+      if (currentPauseStartSeconds === null) {
+        currentPauseStartSeconds = start / sampleRate;
+      }
       currentPauseWindows += 1;
       continue;
     }
@@ -104,26 +118,39 @@ function detectPauses(samples: Float32Array, sampleRate: number) {
       const pauseLength = currentPauseWindows * pauseWindowSeconds;
 
       if (pauseLength >= 0.25) {
+        const pauseEndSeconds = start / sampleRate;
         pauseCount += 1;
         totalPauseSeconds += pauseLength;
         longestPauseSeconds = Math.max(longestPauseSeconds, pauseLength);
+        pauseSpans.push({
+          startSeconds: currentPauseStartSeconds ?? Math.max(0, pauseEndSeconds - pauseLength),
+          endSeconds: pauseEndSeconds,
+          durationSeconds: pauseLength,
+        });
       }
     }
 
     currentPauseWindows = 0;
+    currentPauseStartSeconds = null;
   }
 
   if (currentPauseWindows > 0) {
     const pauseLength = currentPauseWindows * pauseWindowSeconds;
 
     if (pauseLength >= 0.25) {
+      const pauseEndSeconds = samples.length / sampleRate;
       pauseCount += 1;
       totalPauseSeconds += pauseLength;
       longestPauseSeconds = Math.max(longestPauseSeconds, pauseLength);
+      pauseSpans.push({
+        startSeconds: currentPauseStartSeconds ?? Math.max(0, pauseEndSeconds - pauseLength),
+        endSeconds: pauseEndSeconds,
+        durationSeconds: pauseLength,
+      });
     }
   }
 
-  return { pauseCount, longestPauseSeconds, totalPauseSeconds };
+  return { pauseCount, longestPauseSeconds, totalPauseSeconds, pauseSpans };
 }
 
 function rootMeanSquare(values: Float32Array) {
@@ -159,4 +186,29 @@ function standardDeviation(values: number[]) {
     values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
 
   return Math.sqrt(variance);
+}
+
+function summarizePauseSpans(pauseSpans: PauseSpan[]) {
+  if (pauseSpans.length === 0) {
+    return "No notable pauses were detected.";
+  }
+
+  const notablePauses = pauseSpans
+    .slice()
+    .sort((left, right) => right.durationSeconds - left.durationSeconds)
+    .slice(0, 3)
+    .map(
+      (pauseSpan) =>
+        `${formatSeconds(pauseSpan.startSeconds)}-${formatSeconds(pauseSpan.endSeconds)} (${pauseSpan.durationSeconds.toFixed(2)}s)`,
+    );
+
+  return `Most notable pauses: ${notablePauses.join(", ")}.`;
+}
+
+function formatSeconds(totalSeconds: number) {
+  const roundedSeconds = Math.max(0, Math.round(totalSeconds));
+  const minutes = Math.floor(roundedSeconds / 60);
+  const seconds = roundedSeconds % 60;
+
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }

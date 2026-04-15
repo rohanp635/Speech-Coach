@@ -136,6 +136,10 @@ Timestamp rules:
 - Every timestamp must stay within 0:00 and ${formatDuration(input.clipDurationSeconds)}.
 - Tie each specific moment to the actual transcript-backed point where that idea is spoken, not a later summary or reflection about it.
 - If a moment refers to a concrete concept from the transcript, choose the timestamp where that concept appears in the transcript wording.
+- Prefer fewer specific moments if needed; omit a moment rather than give a vague or weakly grounded one.
+- Each specific-moment comment must name the concrete speech idea, image, line, or transition it refers to. Avoid generic labels like "analytical points", "new idea", or "a pause that disrupts the flow".
+- For every specific moment, make clear whether the behavior helps, hurts, or limits the speech.
+- Only describe a pause as long, excessive, or momentum-breaking if the pause evidence clearly supports that claim.
 - If you cannot support a precise timestamp from the available evidence, use "Timestamp uncertain" instead of inventing a time.
 `.trim();
 }

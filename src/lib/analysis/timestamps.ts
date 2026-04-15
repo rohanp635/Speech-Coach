@@ -1,13 +1,25 @@
 import type { AnalysisResult } from "@/lib/analysis/schema";
-import { alignMomentToTranscriptSegments, parseTimestampString } from "@/lib/analysis/alignment";
+import type { PauseSpan } from "@/lib/media/audio-features";
+import {
+  alignMomentToEvidence,
+  parseTimestampString,
+  scoreCommentSpecificity,
+  type TranscriptWordTiming,
+} from "@/lib/analysis/alignment";
 
 const uncertainTimestampLabel = "Timestamp uncertain";
 
 export function sanitizeAnalysisTimestamps(
   analysis: AnalysisResult,
   maxDurationSeconds: number,
+  options?: {
+    transcriptWords?: TranscriptWordTiming[];
+    pauseSpans?: PauseSpan[];
+  },
 ) {
   const transcriptSegments = analysis.transcript_segments ?? [];
+  const transcriptWords = options?.transcriptWords ?? [];
+  const pauseSpans = options?.pauseSpans ?? [];
 
   return {
     ...analysis,
@@ -16,15 +28,37 @@ export function sanitizeAnalysisTimestamps(
         key,
         {
           ...value,
-          specific_moments: value.specific_moments.map((moment) =>
-            sanitizeTimestampedMoment(moment, transcriptSegments, maxDurationSeconds),
-          ),
+          specific_moments: value.specific_moments.flatMap((moment) => {
+            const sanitizedMoment = sanitizeTimestampedMoment(
+              key as keyof AnalysisResult["category_scores"],
+              moment,
+              transcriptSegments,
+              maxDurationSeconds,
+              {
+                transcriptWords,
+                pauseSpans,
+              },
+            );
+
+            return sanitizedMoment ? [sanitizedMoment] : [];
+          }),
         },
       ]),
     ) as AnalysisResult["category_scores"],
-    strongest_moments: analysis.strongest_moments.map((moment) =>
-      sanitizeTimestampedMoment(moment, transcriptSegments, maxDurationSeconds),
-    ),
+    strongest_moments: analysis.strongest_moments.flatMap((moment) => {
+      const sanitizedMoment = sanitizeTimestampedMoment(
+        "tone",
+        moment,
+        transcriptSegments,
+        maxDurationSeconds,
+        {
+          transcriptWords,
+          pauseSpans,
+        },
+      );
+
+      return sanitizedMoment ? [sanitizedMoment] : [];
+    }),
   };
 }
 
@@ -46,31 +80,57 @@ export function sanitizeTimestamp(timestamp: string, maxDurationSeconds: number)
 }
 
 function sanitizeTimestampedMoment<T extends { timestamp: string; aligned_transcript_segments?: AnalysisResult["transcript_segments"] }>(
+  categoryKey: keyof AnalysisResult["category_scores"],
   moment: T & { comment: string },
   transcriptSegments: NonNullable<AnalysisResult["transcript_segments"]>,
   maxDurationSeconds: number,
+  options: {
+    transcriptWords: TranscriptWordTiming[];
+    pauseSpans: PauseSpan[];
+  },
 ) {
   const timestamp = sanitizeTimestamp(moment.timestamp, maxDurationSeconds);
 
   if (timestamp === uncertainTimestampLabel) {
     const { aligned_transcript_segments: _alignedTranscriptSegments, ...rest } = moment;
+
     return {
       ...rest,
       timestamp,
     };
   }
 
-  const alignedTranscriptSegments = alignMomentToTranscriptSegments(
-    moment.timestamp,
-    moment.comment,
+  const alignedEvidence = alignMomentToEvidence({
+    timestamp: moment.timestamp,
+    comment: moment.comment,
     transcriptSegments,
-  );
+    transcriptWords: options.transcriptWords,
+  });
 
-  if (alignedTranscriptSegments.length > 0) {
+  if (categoryKey === "pauses" && !isPauseCommentSupported(alignedEvidence.preciseRange, options.pauseSpans, moment.comment)) {
+    return null;
+  }
+
+  if (
+    alignedEvidence.transcriptSegments.length > 0 &&
+    !isMomentSpecificEnough(
+      moment.comment,
+      alignedEvidence.transcriptSegments,
+      alignedEvidence.specificityScore,
+      alignedEvidence.quotedPhraseMatched,
+    )
+  ) {
+    return null;
+  }
+
+  if (alignedEvidence.transcriptSegments.length > 0) {
     return {
       ...moment,
-      timestamp: formatAlignedTranscriptTimestamp(alignedTranscriptSegments),
-      aligned_transcript_segments: alignedTranscriptSegments,
+      timestamp: formatAlignedTimestamp(
+        alignedEvidence.preciseRange,
+        alignedEvidence.transcriptSegments,
+      ),
+      aligned_transcript_segments: alignedEvidence.transcriptSegments,
     };
   }
 
@@ -82,11 +142,14 @@ function sanitizeTimestampedMoment<T extends { timestamp: string; aligned_transc
   };
 }
 
-function formatAlignedTranscriptTimestamp(
+function formatAlignedTimestamp(
+  preciseRange: { startSeconds: number; endSeconds: number } | null,
   alignedTranscriptSegments: NonNullable<AnalysisResult["transcript_segments"]>,
 ) {
-  const startSeconds = alignedTranscriptSegments[0]?.startSeconds ?? 0;
+  const startSeconds =
+    preciseRange?.startSeconds ?? alignedTranscriptSegments[0]?.startSeconds ?? 0;
   const endSeconds =
+    preciseRange?.endSeconds ??
     alignedTranscriptSegments[alignedTranscriptSegments.length - 1]?.endSeconds ??
     startSeconds;
 
@@ -99,4 +162,52 @@ function formatTimestampPart(totalSeconds: number) {
   const seconds = roundedSeconds % 60;
 
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
+
+function isPauseCommentSupported(
+  preciseRange: { startSeconds: number; endSeconds: number } | null,
+  pauseSpans: PauseSpan[],
+  comment: string,
+) {
+  if (!preciseRange || pauseSpans.length === 0) {
+    return false;
+  }
+
+  const requiresLongPause = /long|overly|disrupt|drag/i.test(comment);
+  const minimumDurationSeconds = requiresLongPause ? 0.6 : 0.4;
+
+  return pauseSpans.some((pauseSpan) => {
+    const distanceSeconds = Math.min(
+      Math.abs(pauseSpan.startSeconds - preciseRange.startSeconds),
+      Math.abs(pauseSpan.endSeconds - preciseRange.endSeconds),
+    );
+
+    return (
+      pauseSpan.durationSeconds >= minimumDurationSeconds &&
+      distanceSeconds <= 2
+    );
+  });
+}
+
+function isMomentSpecificEnough(
+  comment: string,
+  transcriptSegments: NonNullable<AnalysisResult["transcript_segments"]>,
+  specificityScore: number,
+  quotedPhraseMatched: boolean,
+) {
+  if (quotedPhraseMatched) {
+    return true;
+  }
+
+  const specificity = scoreCommentSpecificity(comment, transcriptSegments);
+
+  if (specificity.overlapScore >= 2 || specificityScore >= 2) {
+    return specificity.hasEvaluativeSignal || specificity.hasDistinctiveAnchor;
+  }
+
+  if (specificity.hasDistinctiveAnchor && (specificity.overlapScore >= 1 || specificityScore >= 1)) {
+    return true;
+  }
+
+  return specificity.hasEvaluativeSignal && specificity.overlapScore >= 1;
 }
