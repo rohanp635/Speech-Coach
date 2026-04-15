@@ -96,6 +96,15 @@ export function alignMomentToTranscriptSegments(
   comment: string,
   transcriptSegments: TranscriptSegment[] = [],
 ) {
+  const quotedPhraseAlignedSegments = findQuotedPhraseAlignedSegments(
+    comment,
+    transcriptSegments,
+  );
+
+  if (quotedPhraseAlignedSegments.length > 0) {
+    return quotedPhraseAlignedSegments;
+  }
+
   const timestampAlignedSegments = alignTimestampToTranscriptSegments(
     timestamp,
     transcriptSegments,
@@ -182,6 +191,47 @@ function findBestContentAlignedSegment(
   return bestScore > 0 ? bestSegment : null;
 }
 
+function findQuotedPhraseAlignedSegments(
+  comment: string,
+  transcriptSegments: TranscriptSegment[],
+) {
+  const quotedPhrases = extractQuotedPhrases(comment);
+
+  if (quotedPhrases.length === 0 || transcriptSegments.length === 0) {
+    return [];
+  }
+
+  for (const quotedPhrase of quotedPhrases) {
+    const normalizedQuotedPhrase = normalizeAlignmentText(quotedPhrase);
+
+    if (!normalizedQuotedPhrase) {
+      continue;
+    }
+
+    for (let windowSize = 1; windowSize <= 3; windowSize += 1) {
+      for (
+        let startIndex = 0;
+        startIndex <= transcriptSegments.length - windowSize;
+        startIndex += 1
+      ) {
+        const windowSegments = transcriptSegments.slice(
+          startIndex,
+          startIndex + windowSize,
+        );
+        const normalizedWindowText = normalizeAlignmentText(
+          windowSegments.map((segment) => segment.text).join(" "),
+        );
+
+        if (normalizedWindowText.includes(normalizedQuotedPhrase)) {
+          return windowSegments;
+        }
+      }
+    }
+  }
+
+  return [];
+}
+
 function scoreTranscriptSegmentsAgainstComment(
   comment: string,
   transcriptSegments: TranscriptSegment[],
@@ -217,11 +267,20 @@ function scoreTokenOverlap(commentTokens: string[], segmentTokens: string[]) {
 }
 
 function tokenizeForAlignment(text: string) {
-  return text
-    .toLowerCase()
-    .match(/[a-z0-9']+/g)
+  return normalizeAlignmentText(text)
+    .split(" ")
     ?.map(normalizeAlignmentToken)
     .filter((token) => token.length >= 4 && !stopWords.has(token)) ?? [];
+}
+
+function normalizeAlignmentText(text: string) {
+  return (
+    text
+      .toLowerCase()
+      .match(/[a-z0-9']+/g)
+      ?.join(" ")
+      .trim() ?? ""
+  );
 }
 
 function normalizeAlignmentToken(token: string) {
@@ -238,4 +297,8 @@ function normalizeAlignmentToken(token: string) {
   }
 
   return token;
+}
+
+function extractQuotedPhrases(text: string) {
+  return [...text.matchAll(/["“”]([^"“”]+)["“”]/g)].map((match) => match[1] ?? "");
 }

@@ -59,4 +59,33 @@ describe("alignTimestampToTranscriptSegments", () => {
 
     expect(result.map((segment) => segment.id)).toEqual(["seg-overthinking"]);
   });
+
+  it("prioritizes an exact quoted phrase over a later repeated keyword", () => {
+    const result = alignMomentToTranscriptSegments(
+      "1:18",
+      'Long pause after "except she didn\'t have a lawn!" causes a drop in energy.',
+      [
+        {
+          id: "seg-except",
+          startSeconds: 45,
+          endSeconds: 47,
+          text: "Except she didn't",
+        },
+        {
+          id: "seg-lawn",
+          startSeconds: 47,
+          endSeconds: 49,
+          text: "have a lawn!",
+        },
+        {
+          id: "seg-late-lawn",
+          startSeconds: 78,
+          endSeconds: 82,
+          text: "And later she mentioned the lawn again while talking about overthinking.",
+        },
+      ],
+    );
+
+    expect(result.map((segment) => segment.id)).toEqual(["seg-except", "seg-lawn"]);
+  });
 });

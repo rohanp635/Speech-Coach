@@ -170,4 +170,43 @@ describe("sanitizeAnalysisTimestamps", () => {
       sanitized.category_scores.tone.specific_moments[0]!.aligned_transcript_segments,
     ).toEqual([analysis.transcript_segments[0]]);
   });
+
+  it("snaps a quoted line to the exact earlier transcript segment instead of a later repeated keyword", () => {
+    const analysis = createMockAnalysis({
+      originalFileName: "speech.mp4",
+    });
+
+    analysis.transcript_segments = [
+      {
+        id: "seg-except",
+        startSeconds: 45,
+        endSeconds: 47,
+        text: "Except she didn't",
+      },
+      {
+        id: "seg-lawn",
+        startSeconds: 47,
+        endSeconds: 49,
+        text: "have a lawn!",
+      },
+      {
+        id: "seg-late-lawn",
+        startSeconds: 78,
+        endSeconds: 82,
+        text: "And later she mentioned the lawn again while talking about overthinking.",
+      },
+    ];
+    analysis.category_scores.pacing.specific_moments[0]!.timestamp = "1:18";
+    analysis.category_scores.pacing.specific_moments[0]!.comment =
+      'Long pause after "except she didn\'t have a lawn!" causes a drop in energy.';
+
+    const sanitized = sanitizeAnalysisTimestamps(analysis, 13 * 60 + 5);
+
+    expect(sanitized.category_scores.pacing.specific_moments[0]!.timestamp).toBe(
+      "0:45-0:49",
+    );
+    expect(
+      sanitized.category_scores.pacing.specific_moments[0]!.aligned_transcript_segments,
+    ).toEqual([analysis.transcript_segments[0], analysis.transcript_segments[1]]);
+  });
 });
