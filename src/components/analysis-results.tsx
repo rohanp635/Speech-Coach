@@ -20,7 +20,7 @@ export function AnalysisResults({ analysis }: AnalysisResultsProps) {
   const transcriptSegments = [...(analysis.transcript_segments ?? [])].sort(
     (left, right) => left.startSeconds - right.startSeconds,
   );
-  const transcriptText = analysis.transcript_text?.trim();
+  const transcriptText = getTranscriptBodyText(analysis, transcriptSegments);
 
   return (
     <section className="space-y-8 rounded-[2rem] border border-emerald-200/10 bg-[#111716] p-6 text-stone-100 shadow-2xl shadow-black/20 sm:p-8">
@@ -114,27 +114,11 @@ export function AnalysisResults({ analysis }: AnalysisResultsProps) {
       {transcriptSegments.length > 0 ? (
         <section className="rounded-3xl border border-white/10 bg-white/[0.03] p-5">
           <h3 className="text-xl font-semibold text-stone-50">Transcript</h3>
-          <p className="mt-2 text-sm leading-6 text-stone-400">
-            Timestamped segments shown in transcript order.
-          </p>
-          <ol className="mt-4 space-y-3">
-            {transcriptSegments.map((segment) => (
-              <li
-                className="rounded-2xl border border-white/8 bg-black/20 px-4 py-3"
-                key={segment.id}
-              >
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-200">
-                  {formatTranscriptSegmentTimestamp(
-                    segment.startSeconds,
-                    segment.endSeconds,
-                  )}
-                </p>
-                <p className="mt-1 text-sm leading-6 text-stone-300">
-                  {segment.text}
-                </p>
-              </li>
-            ))}
-          </ol>
+          <div className="mt-4 rounded-2xl border border-white/8 bg-black/20 px-4 py-3">
+            <p className="whitespace-pre-wrap text-sm leading-6 text-stone-300">
+              {transcriptText}
+            </p>
+          </div>
         </section>
       ) : transcriptText ? (
         <section className="rounded-3xl border border-white/10 bg-white/[0.03] p-5">
@@ -231,6 +215,22 @@ function getMomentDisplayTimestamp(
     alignedTranscriptSegments[0]!.startSeconds,
     alignedTranscriptSegments[alignedTranscriptSegments.length - 1]!.endSeconds,
   );
+}
+
+function getTranscriptBodyText(
+  analysis: AnalysisResult,
+  transcriptSegments: NonNullable<AnalysisResult["transcript_segments"]>,
+) {
+  const explicitTranscriptText = analysis.transcript_text?.trim();
+
+  if (explicitTranscriptText) {
+    return explicitTranscriptText;
+  }
+
+  return transcriptSegments
+    .map((segment) => segment.text.trim())
+    .filter(Boolean)
+    .join(" ");
 }
 
 function formatTranscriptTimestamp(totalSeconds: number) {

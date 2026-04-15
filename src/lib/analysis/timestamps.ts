@@ -206,6 +206,14 @@ function isMomentSpecificEnough(
   }
 
   const specificity = scoreCommentSpecificity(comment, transcriptSegments);
+  const semanticAnchorTokens = extractSemanticAnchorTokens(comment);
+
+  if (
+    semanticAnchorTokens.length > 0 &&
+    countSemanticAnchorOverlaps(semanticAnchorTokens, transcriptSegments) === 0
+  ) {
+    return false;
+  }
 
   if (specificity.overlapScore >= 2 || specificityScore >= 2) {
     return specificity.hasEvaluativeSignal || specificity.hasDistinctiveAnchor;
@@ -216,6 +224,103 @@ function isMomentSpecificEnough(
   }
 
   return specificity.hasEvaluativeSignal && specificity.overlapScore >= 1;
+}
+
+const semanticStopWords = new Set([
+  "after",
+  "around",
+  "because",
+  "before",
+  "better",
+  "clarity",
+  "comment",
+  "delivery",
+  "detracting",
+  "effective",
+  "emotion",
+  "emphasis",
+  "energy",
+  "expression",
+  "expressions",
+  "facial",
+  "feel",
+  "felt",
+  "from",
+  "good",
+  "harm",
+  "impact",
+  "improve",
+  "lack",
+  "line",
+  "long",
+  "moment",
+  "moments",
+  "pace",
+  "paced",
+  "pacing",
+  "part",
+  "pause",
+  "pauses",
+  "point",
+  "points",
+  "posture",
+  "section",
+  "serious",
+  "slower",
+  "speed",
+  "strong",
+  "support",
+  "theme",
+  "this",
+  "tone",
+  "transition",
+  "transitions",
+  "volume",
+  "weight",
+]);
+
+function extractSemanticAnchorTokens(text: string) {
+  return (
+    text
+      .toLowerCase()
+      .match(/[a-z0-9']+/g)
+      ?.map(normalizeSemanticToken)
+      .filter((token) => token.length >= 4 && !semanticStopWords.has(token)) ?? []
+  );
+}
+
+function countSemanticAnchorOverlaps(
+  anchorTokens: string[],
+  transcriptSegments: NonNullable<AnalysisResult["transcript_segments"]>,
+) {
+  if (anchorTokens.length === 0 || transcriptSegments.length === 0) {
+    return 0;
+  }
+
+  const transcriptTokens = new Set(
+    transcriptSegments.flatMap((segment) => extractSemanticAnchorTokens(segment.text)),
+  );
+
+  return anchorTokens.reduce(
+    (count, token) => count + (transcriptTokens.has(token) ? 1 : 0),
+    0,
+  );
+}
+
+function normalizeSemanticToken(token: string) {
+  if (token.endsWith("ing") && token.length > 6) {
+    return token.slice(0, -3);
+  }
+
+  if (token.endsWith("ed") && token.length > 5) {
+    return token.slice(0, -2);
+  }
+
+  if (token.endsWith("s") && token.length > 4) {
+    return token.slice(0, -1);
+  }
+
+  return token;
 }
 
 function isStructurallyConsistent(

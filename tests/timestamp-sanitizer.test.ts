@@ -259,6 +259,38 @@ describe("sanitizeAnalysisTimestamps", () => {
     expect(sanitized.category_scores.pauses.specific_moments).toEqual([]);
   });
 
+  it("hides a moment when the comment topic belongs to an earlier anecdote but the excerpt is from a later section", () => {
+    const analysis = createMockAnalysis({
+      originalFileName: "speech.mp4",
+    });
+
+    analysis.transcript_segments = [
+      {
+        id: "seg-anecdote",
+        startSeconds: 20,
+        endSeconds: 26,
+        text: "But one time, she bought something that finally seemed reasonable, a lawnmower.",
+      },
+      {
+        id: "seg-late-analytic",
+        startSeconds: 92,
+        endSeconds: 98,
+        text: "Or feel ashamed of our impulses, keeping us from pursuing what we want to do.",
+      },
+    ];
+    analysis.category_scores.pacing.specific_moments = [
+      {
+        timestamp: "1:32-1:38",
+        comment:
+          "This part felt slower, detracting from the humor intended in the anecdote.",
+      },
+    ];
+
+    const sanitized = sanitizeAnalysisTimestamps(analysis, 150);
+
+    expect(sanitized.category_scores.pacing.specific_moments).toEqual([]);
+  });
+
   it("drops generic neutral comments that do not identify a speech-specific point or whether it helps or hurts", () => {
     const analysis = createMockAnalysis({
       originalFileName: "speech.mp4",

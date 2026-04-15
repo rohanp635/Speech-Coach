@@ -54,12 +54,20 @@ describe("AnalysisResults", () => {
     }).closest("section");
     expect(transcriptSection).toBeInTheDocument();
 
-    const transcriptItems = within(transcriptSection as HTMLElement).getAllByRole("listitem");
-    expect(transcriptItems).toHaveLength(2);
-    expect(transcriptItems[0]).toHaveTextContent("0:04-0:08");
-    expect(transcriptItems[0]).toHaveTextContent("First segment appears earlier.");
-    expect(transcriptItems[1]).toHaveTextContent("0:12-0:16");
-    expect(transcriptItems[1]).toHaveTextContent("Second segment comes later.");
+    expect(
+      within(transcriptSection as HTMLElement).getByText(
+        "First segment appears earlier. Second segment comes later.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(transcriptSection as HTMLElement).queryByText(/Timestamped segments shown in transcript order\./i),
+    ).not.toBeInTheDocument();
+    expect(
+      within(transcriptSection as HTMLElement).queryByText("0:04-0:08"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(transcriptSection as HTMLElement).queryByText("0:12-0:16"),
+    ).not.toBeInTheDocument();
 
     const clarityMoment = screen.getByText("The opening thought lands with clean articulation and stable support.").closest("div");
     expect(within(clarityMoment as HTMLElement).getByText("0:04-0:16")).toBeInTheDocument();
@@ -114,5 +122,44 @@ describe("AnalysisResults", () => {
         /The personal turn feels honest\./i,
       ),
     ).toBeInTheDocument();
+  });
+
+  it("renders the transcript as one body of text even when timestamped segments exist", () => {
+    const analysis = createMockAnalysis({
+      event: "Original Oratory",
+      speechSection: "full speech",
+      speakerGoal: "sound more intentional",
+      originalFileName: "speech.mp4",
+    });
+
+    analysis.transcript_segments = [
+      {
+        id: "segment-1",
+        startSeconds: 1,
+        endSeconds: 8,
+        text: "My aunt has three favorite hobbies, doing crosswords.",
+      },
+      {
+        id: "segment-2",
+        startSeconds: 8,
+        endSeconds: 16,
+        text: "Every day brings a new box.",
+      },
+    ];
+
+    render(createElement(AnalysisResults, { analysis }));
+
+    const transcriptSection = screen.getByRole("heading", {
+      name: "Transcript",
+    }).closest("section");
+
+    expect(
+      within(transcriptSection as HTMLElement).getByText(
+        "My aunt has three favorite hobbies, doing crosswords. Every day brings a new box.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(transcriptSection as HTMLElement).queryAllByRole("listitem"),
+    ).toHaveLength(0);
   });
 });
