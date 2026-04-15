@@ -134,6 +134,8 @@ Produce:
 
 Timestamp rules:
 - Every timestamp must stay within 0:00 and ${formatDuration(input.clipDurationSeconds)}.
+- Tie each specific moment to the actual transcript-backed point where that idea is spoken, not a later summary or reflection about it.
+- If a moment refers to a concrete concept from the transcript, choose the timestamp where that concept appears in the transcript wording.
 - If you cannot support a precise timestamp from the available evidence, use "Timestamp uncertain" instead of inventing a time.
 `.trim();
 }

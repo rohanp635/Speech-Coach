@@ -1,5 +1,5 @@
 import type { AnalysisResult } from "@/lib/analysis/schema";
-import { alignTimestampToTranscriptSegments, parseTimestampString } from "@/lib/analysis/alignment";
+import { alignMomentToTranscriptSegments, parseTimestampString } from "@/lib/analysis/alignment";
 
 const uncertainTimestampLabel = "Timestamp uncertain";
 
@@ -46,17 +46,13 @@ export function sanitizeTimestamp(timestamp: string, maxDurationSeconds: number)
 }
 
 function sanitizeTimestampedMoment<T extends { timestamp: string; aligned_transcript_segments?: AnalysisResult["transcript_segments"] }>(
-  moment: T,
+  moment: T & { comment: string },
   transcriptSegments: NonNullable<AnalysisResult["transcript_segments"]>,
   maxDurationSeconds: number,
 ) {
-  const alignedTranscriptSegments = alignTimestampToTranscriptSegments(
-    moment.timestamp,
-    transcriptSegments,
-  );
   const timestamp = sanitizeTimestamp(moment.timestamp, maxDurationSeconds);
 
-  if (timestamp === uncertainTimestampLabel || alignedTranscriptSegments.length === 0) {
+  if (timestamp === uncertainTimestampLabel) {
     const { aligned_transcript_segments: _alignedTranscriptSegments, ...rest } = moment;
     return {
       ...rest,
@@ -64,9 +60,43 @@ function sanitizeTimestampedMoment<T extends { timestamp: string; aligned_transc
     };
   }
 
+  const alignedTranscriptSegments = alignMomentToTranscriptSegments(
+    moment.timestamp,
+    moment.comment,
+    transcriptSegments,
+  );
+
+  if (alignedTranscriptSegments.length > 0) {
+    return {
+      ...moment,
+      timestamp: formatAlignedTranscriptTimestamp(alignedTranscriptSegments),
+      aligned_transcript_segments: alignedTranscriptSegments,
+    };
+  }
+
+  const { aligned_transcript_segments: _alignedTranscriptSegments, ...rest } = moment;
+
   return {
-    ...moment,
+    ...rest,
     timestamp,
-    aligned_transcript_segments: alignedTranscriptSegments,
   };
+}
+
+function formatAlignedTranscriptTimestamp(
+  alignedTranscriptSegments: NonNullable<AnalysisResult["transcript_segments"]>,
+) {
+  const startSeconds = alignedTranscriptSegments[0]?.startSeconds ?? 0;
+  const endSeconds =
+    alignedTranscriptSegments[alignedTranscriptSegments.length - 1]?.endSeconds ??
+    startSeconds;
+
+  return `${formatTimestampPart(startSeconds)}-${formatTimestampPart(endSeconds)}`;
+}
+
+function formatTimestampPart(totalSeconds: number) {
+  const roundedSeconds = Math.max(0, Math.round(totalSeconds));
+  const minutes = Math.floor(roundedSeconds / 60);
+  const seconds = roundedSeconds % 60;
+
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }

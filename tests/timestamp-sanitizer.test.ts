@@ -137,4 +137,37 @@ describe("sanitizeAnalysisTimestamps", () => {
       "0:12-0:20",
     );
   });
+
+  it("snaps a mismatched timestamp to the transcript-backed segment when the comment clearly matches earlier content", () => {
+    const analysis = createMockAnalysis({
+      originalFileName: "speech.mp4",
+    });
+
+    analysis.transcript_segments = [
+      {
+        id: "seg-overthinking",
+        startSeconds: 82,
+        endSeconds: 86,
+        text: "I kept spiraling into overthinking every tiny choice.",
+      },
+      {
+        id: "seg-late",
+        startSeconds: 110,
+        endSeconds: 114,
+        text: "That habit kept me quiet when I should have spoken up.",
+      },
+    ];
+    analysis.category_scores.tone.specific_moments[0]!.timestamp = "1:50";
+    analysis.category_scores.tone.specific_moments[0]!.comment =
+      "Tone could have been varied more to emphasize the dangers of overthinking.";
+
+    const sanitized = sanitizeAnalysisTimestamps(analysis, 13 * 60 + 5);
+
+    expect(sanitized.category_scores.tone.specific_moments[0]!.timestamp).toBe(
+      "1:22-1:26",
+    );
+    expect(
+      sanitized.category_scores.tone.specific_moments[0]!.aligned_transcript_segments,
+    ).toEqual([analysis.transcript_segments[0]]);
+  });
 });

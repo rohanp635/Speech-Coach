@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   alignTimestampToTranscriptSegments,
+  alignMomentToTranscriptSegments,
   parseTimestampString,
 } from "@/lib/analysis/alignment";
 
@@ -34,5 +35,28 @@ describe("alignTimestampToTranscriptSegments", () => {
     expect(parseTimestampString("1:70")).toBeNull();
     expect(parseTimestampString("1:61:00")).toBeNull();
     expect(parseTimestampString("1:10:60")).toBeNull();
+  });
+
+  it("can anchor a moment to an earlier transcript segment when the comment matches that content better", () => {
+    const result = alignMomentToTranscriptSegments(
+      "1:50",
+      "Tone could have been varied more to emphasize the dangers of overthinking.",
+      [
+        {
+          id: "seg-overthinking",
+          startSeconds: 82,
+          endSeconds: 86,
+          text: "I kept spiraling into overthinking every tiny choice.",
+        },
+        {
+          id: "seg-late",
+          startSeconds: 110,
+          endSeconds: 114,
+          text: "That habit kept me quiet when I should have spoken up.",
+        },
+      ],
+    );
+
+    expect(result.map((segment) => segment.id)).toEqual(["seg-overthinking"]);
   });
 });
