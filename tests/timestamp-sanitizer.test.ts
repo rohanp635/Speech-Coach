@@ -34,7 +34,7 @@ describe("sanitizeAnalysisTimestamps", () => {
     ).toEqual([analysis.transcript_segments[0]]);
   });
 
-  it("removes stale aligned transcript segments when nothing overlaps", () => {
+  it("hides a moment when it cannot be backed by transcript evidence", () => {
     const analysis = createMockAnalysis({
       originalFileName: "speech.mp4",
     });
@@ -59,12 +59,10 @@ describe("sanitizeAnalysisTimestamps", () => {
 
     const sanitized = sanitizeAnalysisTimestamps(analysis, 13 * 60 + 5);
 
-    expect(
-      sanitized.category_scores.clarity.specific_moments[0]!.aligned_transcript_segments,
-    ).toBeUndefined();
+    expect(sanitized.category_scores.clarity.specific_moments).toEqual([]);
   });
 
-  it("treats malformed clock values as uncertain", () => {
+  it("recovers a malformed raw timestamp when the comment still maps cleanly to transcript evidence", () => {
     const analysis = createMockAnalysis({
       originalFileName: "speech.mp4",
     });
@@ -82,14 +80,11 @@ describe("sanitizeAnalysisTimestamps", () => {
     const sanitized = sanitizeAnalysisTimestamps(analysis, 13 * 60 + 5);
 
     expect(sanitized.category_scores.clarity.specific_moments[0]!.timestamp).toBe(
-      "Timestamp uncertain",
+      "0:12-0:20",
     );
-    expect(
-      sanitized.category_scores.clarity.specific_moments[0]!.aligned_transcript_segments,
-    ).toBeUndefined();
   });
 
-  it("replaces category timestamps that exceed the clip duration", () => {
+  it("hides category moments that exceed the clip duration instead of showing a misleading time", () => {
     const analysis = createMockAnalysis({
       originalFileName: "speech.mp4",
     });
@@ -106,15 +101,10 @@ describe("sanitizeAnalysisTimestamps", () => {
 
     const sanitized = sanitizeAnalysisTimestamps(analysis, 13 * 60 + 5);
 
-    expect(sanitized.category_scores.clarity.specific_moments[0]!.timestamp).toBe(
-      "Timestamp uncertain",
-    );
-    expect(
-      sanitized.category_scores.clarity.specific_moments[0]!.aligned_transcript_segments,
-    ).toBeUndefined();
+    expect(sanitized.category_scores.clarity.specific_moments).toEqual([]);
   });
 
-  it("replaces strongest-moment timestamps that exceed the clip duration", () => {
+  it("hides strongest moments whose timestamps exceed the clip duration and cannot be grounded", () => {
     const analysis = createMockAnalysis({
       originalFileName: "speech.mp4",
     });
@@ -123,7 +113,7 @@ describe("sanitizeAnalysisTimestamps", () => {
 
     const sanitized = sanitizeAnalysisTimestamps(analysis, 13 * 60 + 5);
 
-    expect(sanitized.strongest_moments[0]!.timestamp).toBe("Timestamp uncertain");
+    expect(sanitized.strongest_moments).toEqual([]);
   });
 
   it("keeps valid timestamps unchanged", () => {
@@ -292,5 +282,43 @@ describe("sanitizeAnalysisTimestamps", () => {
     const sanitized = sanitizeAnalysisTimestamps(analysis, 13 * 60 + 5);
 
     expect(sanitized.category_scores.facial_expressions.specific_moments).toEqual([]);
+  });
+
+  it("hides a comment that claims the closing statement happened in the middle of the speech", () => {
+    const analysis = createMockAnalysis({
+      originalFileName: "speech.mp4",
+    });
+
+    analysis.transcript_segments = [
+      {
+        id: "seg-think-before-act",
+        startSeconds: 69,
+        endSeconds: 74,
+        text: "I mean, in school, we're always told to think before you act.",
+      },
+      {
+        id: "seg-overthinking",
+        startSeconds: 74,
+        endSeconds: 80,
+        text: "And yeah, while buying the lawnmower probably wasn't the best decision, the problem arises.",
+      },
+      {
+        id: "seg-closing",
+        startSeconds: 145,
+        endSeconds: 150,
+        text: "Because if we want to make a difference, we're going to have to start listening to the most authentic voices within us.",
+      },
+    ];
+    analysis.category_scores.clarity.specific_moments = [
+      {
+        timestamp: "1:12-1:15",
+        comment:
+          "The closing statement, while conceptually strong, lacks clarity due to subdued delivery.",
+      },
+    ];
+
+    const sanitized = sanitizeAnalysisTimestamps(analysis, 150);
+
+    expect(sanitized.category_scores.clarity.specific_moments).toEqual([]);
   });
 });

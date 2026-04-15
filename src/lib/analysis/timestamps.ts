@@ -91,15 +91,6 @@ function sanitizeTimestampedMoment<T extends { timestamp: string; aligned_transc
 ) {
   const timestamp = sanitizeTimestamp(moment.timestamp, maxDurationSeconds);
 
-  if (timestamp === uncertainTimestampLabel) {
-    const { aligned_transcript_segments: _alignedTranscriptSegments, ...rest } = moment;
-
-    return {
-      ...rest,
-      timestamp,
-    };
-  }
-
   const alignedEvidence = alignMomentToEvidence({
     timestamp: moment.timestamp,
     comment: moment.comment,
@@ -107,7 +98,18 @@ function sanitizeTimestampedMoment<T extends { timestamp: string; aligned_transc
     transcriptWords: options.transcriptWords,
   });
 
+  if (transcriptSegments.length > 0 && alignedEvidence.transcriptSegments.length === 0) {
+    return null;
+  }
+
   if (categoryKey === "pauses" && !isPauseCommentSupported(alignedEvidence.preciseRange, options.pauseSpans, moment.comment)) {
+    return null;
+  }
+
+  if (
+    alignedEvidence.transcriptSegments.length > 0 &&
+    !isStructurallyConsistent(moment.comment, alignedEvidence.preciseRange, maxDurationSeconds)
+  ) {
     return null;
   }
 
@@ -135,6 +137,10 @@ function sanitizeTimestampedMoment<T extends { timestamp: string; aligned_transc
   }
 
   const { aligned_transcript_segments: _alignedTranscriptSegments, ...rest } = moment;
+
+  if (timestamp === uncertainTimestampLabel) {
+    return null;
+  }
 
   return {
     ...rest,
@@ -210,4 +216,32 @@ function isMomentSpecificEnough(
   }
 
   return specificity.hasEvaluativeSignal && specificity.overlapScore >= 1;
+}
+
+function isStructurallyConsistent(
+  comment: string,
+  preciseRange: { startSeconds: number; endSeconds: number } | null,
+  maxDurationSeconds: number,
+) {
+  if (!preciseRange || maxDurationSeconds <= 0) {
+    return true;
+  }
+
+  const normalizedComment = comment.toLowerCase();
+  const startRatio = preciseRange.startSeconds / maxDurationSeconds;
+  const endRatio = preciseRange.endSeconds / maxDurationSeconds;
+
+  if (
+    /\b(closing|conclusion|concluding|ending|final line|final thought|closing statement)\b/.test(
+      normalizedComment,
+    )
+  ) {
+    return startRatio >= 0.75 || endRatio >= 0.8;
+  }
+
+  if (/\b(opening|introduction|intro)\b/.test(normalizedComment)) {
+    return endRatio <= 0.25;
+  }
+
+  return true;
 }

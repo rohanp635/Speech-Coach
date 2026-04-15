@@ -187,31 +187,23 @@ function TimestampedMomentCard({ moment }: { moment: TimestampedMoment }) {
   const alignedTranscriptSegments = [...(moment.aligned_transcript_segments ?? [])].sort(
     (left, right) => left.startSeconds - right.startSeconds,
   );
+  const displayTimestamp = getMomentDisplayTimestamp(moment, alignedTranscriptSegments);
 
   return (
     <div className="rounded-2xl border border-white/8 bg-black/20 px-4 py-3">
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-200">
-        {moment.timestamp}
+        {displayTimestamp}
       </p>
       <p className="mt-1 text-sm text-stone-300">{moment.comment}</p>
       {alignedTranscriptSegments.length ? (
         <div className="mt-3 space-y-2 border-t border-white/8 pt-3">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-stone-400">
-            Transcript Excerpt
-          </p>
           <div className="space-y-2">
             {alignedTranscriptSegments.map((segment) => (
               <div
                 className="rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2"
                 key={segment.id}
               >
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-amber-100">
-                  {formatTranscriptSegmentTimestamp(
-                    segment.startSeconds,
-                    segment.endSeconds,
-                  )}
-                </p>
-                <p className="mt-1 text-sm leading-6 text-stone-300">
+                <p className="text-sm leading-6 text-stone-300">
                   {segment.text}
                 </p>
               </div>
@@ -225,6 +217,20 @@ function TimestampedMomentCard({ moment }: { moment: TimestampedMoment }) {
 
 function formatTranscriptSegmentTimestamp(startSeconds: number, endSeconds: number) {
   return `${formatTranscriptTimestamp(startSeconds)}-${formatTranscriptTimestamp(endSeconds)}`;
+}
+
+function getMomentDisplayTimestamp(
+  moment: TimestampedMoment,
+  alignedTranscriptSegments: NonNullable<TimestampedMoment["aligned_transcript_segments"]>,
+) {
+  if (alignedTranscriptSegments.length === 0) {
+    return moment.timestamp;
+  }
+
+  return formatTranscriptSegmentTimestamp(
+    alignedTranscriptSegments[0]!.startSeconds,
+    alignedTranscriptSegments[alignedTranscriptSegments.length - 1]!.endSeconds,
+  );
 }
 
 function formatTranscriptTimestamp(totalSeconds: number) {

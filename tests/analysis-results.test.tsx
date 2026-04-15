@@ -62,15 +62,22 @@ describe("AnalysisResults", () => {
     expect(transcriptItems[1]).toHaveTextContent("Second segment comes later.");
 
     const clarityMoment = screen.getByText("The opening thought lands with clean articulation and stable support.").closest("div");
-    const excerptBlock = within(clarityMoment as HTMLElement).getByText(
-      "Transcript Excerpt",
-    ).closest("div");
-    const excerptTexts = within(excerptBlock as HTMLElement).getAllByText(
-      /segment appears earlier\.|segment comes later\./,
-    );
-
-    expect(excerptTexts[0]).toHaveTextContent("First segment appears earlier.");
-    expect(excerptTexts[1]).toHaveTextContent("Second segment comes later.");
+    expect(within(clarityMoment as HTMLElement).getByText("0:04-0:16")).toBeInTheDocument();
+    expect(
+      within(clarityMoment as HTMLElement).queryByText("Transcript Excerpt"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(clarityMoment as HTMLElement).queryByText("0:04-0:08"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(clarityMoment as HTMLElement).queryByText("0:12-0:16"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(clarityMoment as HTMLElement).getByText("First segment appears earlier."),
+    ).toBeInTheDocument();
+    expect(
+      within(clarityMoment as HTMLElement).getByText("Second segment comes later."),
+    ).toBeInTheDocument();
   });
 
   it("renders untimed transcript text honestly when timestamped segments are unavailable", () => {
